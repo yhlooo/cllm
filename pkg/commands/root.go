@@ -21,6 +21,9 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/yhlooo/cllm/pkg/i18n"
+	"github.com/yhlooo/cllm/pkg/providers/anthropic"
+	"github.com/yhlooo/cllm/pkg/providers/gemini"
+	"github.com/yhlooo/cllm/pkg/providers/ollama"
 	"github.com/yhlooo/cllm/pkg/providers/openai"
 	"github.com/yhlooo/cllm/pkg/version"
 )
@@ -129,10 +132,22 @@ func NewCommand(name string) *cobra.Command {
 			&openai.Provider{},
 			"Send OpenAI create chat completion request (POST /chat/completions)",
 		),
+		newCallLLMCommand(
+			&gemini.Provider{},
+			"Send Gemini generate content request (POST /models/{model}:generateContent)",
+		),
+		newCallLLMCommand(
+			&ollama.Provider{},
+			"Send Ollama chat request (POST /api/chat)",
+		),
+		newCallLLMCommand(
+			&anthropic.Provider{},
+			"Send Anthropic create message request (POST /v1/messages)",
+		),
 		//newOpenAICommand(),
-		newGeminiCommand(),
-		newOllamaCommand(),
-		newAnthropicCommand(),
+		//newGeminiCommand(),
+		//newOllamaCommand(),
+		//newAnthropicCommand(),
 		newVersionCommand(),
 	)
 
