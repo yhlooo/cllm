@@ -88,7 +88,17 @@ func UserMessage(content ...MessageContentPart) Message {
 
 // AssistantMessage 创建助手消息
 func AssistantMessage(content ...MessageContentPart) Message {
+	// TODO: 合并同类 part
 	return NewMessage(RoleAssistant, content...)
+}
+
+// ReasoningPart 创建思考块
+func ReasoningPart(content string) MessageContentPart {
+	return MessageContentPart{
+		Reasoning: &MessageContentTextPart{
+			Content: content,
+		},
+	}
 }
 
 // TextPart 创建文本块
