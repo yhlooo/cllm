@@ -21,6 +21,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/yhlooo/cllm/pkg/i18n"
+	"github.com/yhlooo/cllm/pkg/providers/openai"
 	"github.com/yhlooo/cllm/pkg/version"
 )
 
@@ -124,7 +125,11 @@ func NewCommand(name string) *cobra.Command {
 	opts.AddPFlags(cmd.Flags())
 
 	cmd.AddCommand(
-		newOpenAICommand(),
+		newCallLLMCommand(
+			&openai.Provider{},
+			"Send OpenAI create chat completion request (POST /chat/completions)",
+		),
+		//newOpenAICommand(),
 		newGeminiCommand(),
 		newOllamaCommand(),
 		newAnthropicCommand(),
