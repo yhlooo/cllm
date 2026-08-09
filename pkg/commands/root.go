@@ -3,15 +3,11 @@ package commands
 import (
 	"context"
 	"crypto/tls"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"sort"
-	"strings"
 	"time"
 
 	"github.com/bombsimon/logrusr/v4"
@@ -144,75 +140,10 @@ func NewCommand(name string) *cobra.Command {
 			&anthropic.Provider{},
 			"Send Anthropic create message request (POST /v1/messages)",
 		),
-		//newOpenAICommand(),
-		//newGeminiCommand(),
-		//newOllamaCommand(),
-		//newAnthropicCommand(),
 		newVersionCommand(),
 	)
 
 	return cmd
-}
-
-// printRequest 打印请求
-func printRequest(w io.StringWriter, req *http.Request, reqBody any) {
-	// 请求行
-	_, _ = w.WriteString(fmt.Sprintf("> %s %s %s\n", req.Method, req.URL.RequestURI(), req.Proto))
-
-	// 请求头
-	_, _ = w.WriteString(fmt.Sprintf("> Host: %s\n", req.Host))
-	headerKeys := make([]string, 0, len(req.Header))
-	for k := range req.Header {
-		headerKeys = append(headerKeys, k)
-	}
-	sort.Strings(headerKeys)
-	for _, k := range headerKeys {
-		for _, v := range req.Header[k] {
-			_, _ = w.WriteString(fmt.Sprintf("> %s: %s\n", k, v))
-		}
-	}
-	_, _ = w.WriteString(fmt.Sprintf("> Content-Length: %d\n", req.ContentLength))
-	_, _ = w.WriteString(">\n")
-
-	if reqBody != nil {
-		reqBodyRaw, _ := json.MarshalIndent(reqBody, "> ", "  ")
-		_, _ = w.WriteString("> " + string(reqBodyRaw) + "\n")
-	}
-}
-
-// printResponse 打印响应
-func printResponse(w io.StringWriter, resp *http.Response) {
-	_, _ = w.WriteString(fmt.Sprintf("< %s %s\n", resp.Proto, resp.Status))
-
-	// 响应头
-	headerKeys := make([]string, 0, len(resp.Header))
-	for k := range resp.Header {
-		headerKeys = append(headerKeys, k)
-	}
-	sort.Strings(headerKeys)
-	sort.Strings(headerKeys)
-	for _, k := range headerKeys {
-		for _, v := range resp.Header[k] {
-			_, _ = w.WriteString(fmt.Sprintf("< %s: %s\n", k, v))
-		}
-	}
-	_, _ = w.WriteString("<\n")
-}
-
-// parseHeader 解析请求头
-func parseHeader(content string) (key, value string, err error) {
-	divided := strings.SplitN(content, ":", 2)
-	if len(divided) != 2 {
-		return "", "", fmt.Errorf("missing ':'")
-	}
-
-	key = strings.TrimSpace(divided[0])
-	if key == "" {
-		return "", "", fmt.Errorf("missing key")
-	}
-	value = strings.TrimSpace(divided[1])
-
-	return key, value, nil
 }
 
 // setKeyLog 设置 TLS keylog
