@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"encoding/json"
 	"fmt"
 	"mime"
 	"os"
@@ -30,10 +31,12 @@ const (
 
 // MessageContentPart 消息内容块
 type MessageContentPart struct {
-	Reasoning *MessageContentTextPart `json:"reasoning,omitempty"`
-	Text      *MessageContentTextPart `json:"text,omitempty"`
-	Blob      *MessageContentBlobPart `json:"blob,omitempty"`
-	Refusal   *MessageContentTextPart `json:"refusal,omitempty"`
+	Reasoning      *MessageContentTextPart           `json:"reasoning,omitempty"`
+	Text           *MessageContentTextPart           `json:"text,omitempty"`
+	Blob           *MessageContentBlobPart           `json:"blob,omitempty"`
+	Refusal        *MessageContentTextPart           `json:"refusal,omitempty"`
+	ToolCall       *MessageContentToolCallPart       `json:"toolCall,omitempty"`
+	ToolCallResult *MessageContentToolCallResultPart `json:"toolCallResult,omitempty"`
 }
 
 // IsReasoning 判断是否是思考内容
@@ -56,6 +59,16 @@ func (part MessageContentPart) IsRefusal() bool {
 	return part.Refusal != nil
 }
 
+// IsToolCall 判断是否是工具调用内容
+func (part MessageContentPart) IsToolCall() bool {
+	return part.ToolCall != nil
+}
+
+// IsToolCallResult 判断是否是工具调用结果内容
+func (part MessageContentPart) IsToolCallResult() bool {
+	return part.ToolCallResult != nil
+}
+
 // MessageContentTextPart 消息内容文本块
 type MessageContentTextPart struct {
 	Content string `json:"content"`
@@ -66,6 +79,19 @@ type MessageContentBlobPart struct {
 	Filename  string `json:"filename,omitempty"`
 	MediaType string `json:"mediaType,omitempty"`
 	Content   []byte `json:"content,omitempty"`
+}
+
+// MessageContentToolCallPart 消息内容工具调用块
+type MessageContentToolCallPart struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Arguments string `json:"arguments,omitempty"`
+}
+
+// MessageContentToolCallResultPart 消息内容工具调用结果块
+type MessageContentToolCallResultPart struct {
+	ID      string `json:"id"`
+	Content string `json:"content,omitempty"`
 }
 
 // NewMessage 创建消息
@@ -115,6 +141,40 @@ func RefusalPart(content string) MessageContentPart {
 	return MessageContentPart{
 		Refusal: &MessageContentTextPart{
 			Content: content,
+		},
+	}
+}
+
+// ToolCallPart 工具调用块
+func ToolCallPart(id, name, arguments string) MessageContentPart {
+	return MessageContentPart{
+		ToolCall: &MessageContentToolCallPart{
+			ID:        id,
+			Name:      name,
+			Arguments: arguments,
+		},
+	}
+}
+
+// ToolCallResultPart 工具调用结果块
+func ToolCallResultPart(id, content string) MessageContentPart {
+	return MessageContentPart{
+		ToolCallResult: &MessageContentToolCallResultPart{
+			ID:      id,
+			Content: content,
+		},
+	}
+}
+
+// ToolCallErrorPart 工具调用错误结果块
+func ToolCallErrorPart(id string, err error) MessageContentPart {
+	content, _ := json.Marshal(map[string]string{
+		"error": err.Error(),
+	})
+	return MessageContentPart{
+		ToolCallResult: &MessageContentToolCallResultPart{
+			ID:      id,
+			Content: string(content),
 		},
 	}
 }
