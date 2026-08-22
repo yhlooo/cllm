@@ -19,7 +19,7 @@ type ToolDesc struct {
 	// 描述
 	Description string `json:"description,omitempty"`
 	// 入参 JSON Schema
-	InputSchema any `json:"inputSchema,omitempty"`
+	InputSchema map[string]any `json:"inputSchema,omitempty"`
 	// 出参 JSON Schema
-	OutputSchema any `json:"outputSchema,omitempty"`
+	OutputSchema map[string]any `json:"outputSchema,omitempty"`
 }

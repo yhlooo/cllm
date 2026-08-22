@@ -141,12 +141,11 @@ func (d *DefaultDriver) ReAct(ctx context.Context, in CallLLMInput, opts CallLLM
 		messages = append(messages, *outMsg)
 
 		// 工具调用
-		toolResults := make([]llm.MessageContentPart, 0, len(toolCalls))
 		for _, call := range toolCalls {
 			tool, ok := d.toolMap[call.Name]
 			if !ok {
 				// TODO: 通过 formatter 输出错误信息
-				toolResults = append(toolResults, llm.ToolCallErrorPart(
+				messages = append(messages, llm.ToolCallErrorMessage(
 					call.ID,
 					fmt.Errorf("tool %q not found", call.Name),
 				))
@@ -156,7 +155,7 @@ func (d *DefaultDriver) ReAct(ctx context.Context, in CallLLMInput, opts CallLLM
 			ret, err := tool.Call(ctx, call.Arguments)
 			if err != nil {
 				// TODO: 通过 formatter 输出错误信息
-				toolResults = append(toolResults, llm.ToolCallErrorPart(
+				messages = append(messages, llm.ToolCallErrorMessage(
 					call.ID,
 					fmt.Errorf("call tool %q error: %w", call.Name, err),
 				))
@@ -164,9 +163,8 @@ func (d *DefaultDriver) ReAct(ctx context.Context, in CallLLMInput, opts CallLLM
 			}
 
 			// TODO: 通过 formatter 输出结果
-			toolResults = append(toolResults, llm.ToolCallResultPart(call.ID, ret))
+			messages = append(messages, llm.ToolCallResultMessage(call.ID, ret))
 		}
-		messages = append(messages, llm.NewMessage(llm.RoleTool, toolResults...))
 	}
 
 	return nil

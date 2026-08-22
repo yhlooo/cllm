@@ -56,6 +56,8 @@ type RequestBuilder interface {
 	WithHeader(key, value string) RequestBuilder
 	// WithModel 带上模型名
 	WithModel(model string) RequestBuilder
+	// WithTools 带上可用工具
+	WithTools(tools []llm.ToolDesc) RequestBuilder
 	// WithStream 带上指定流式模式开关
 	WithStream(enabled bool) RequestBuilder
 	// WithOptions 带上指定请求选项

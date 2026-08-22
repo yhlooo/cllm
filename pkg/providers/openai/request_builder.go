@@ -7,11 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 
 	"github.com/openai/openai-go"
 	"github.com/openai/openai-go/packages/param"
+	"github.com/openai/openai-go/shared"
 
 	"github.com/yhlooo/cllm/pkg/llm"
 	"github.com/yhlooo/cllm/pkg/providers"
@@ -84,6 +86,24 @@ func (b RequestBuilder) WithHeader(key, value string) providers.RequestBuilder {
 // WithModel 带上模型名
 func (b RequestBuilder) WithModel(model string) providers.RequestBuilder {
 	b.params.Model = model
+	return b
+}
+
+// WithTools 带上可用工具
+func (b RequestBuilder) WithTools(tools []llm.ToolDesc) providers.RequestBuilder {
+	for _, tool := range tools {
+		desc := param.Opt[string]{}
+		if tool.Description != "" {
+			desc = param.NewOpt(tool.Description)
+		}
+		b.params.Tools = append(b.params.Tools, openai.ChatCompletionToolParam{
+			Function: shared.FunctionDefinitionParam{
+				Name:        tool.Name,
+				Description: desc,
+				Parameters:  tool.InputSchema,
+			},
+		})
+	}
 	return b
 }
 
@@ -278,9 +298,7 @@ func (b RequestBuilder) Build() (*http.Request, error) {
 	if b.apiKey != "" {
 		req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", b.apiKey))
 	}
-	for k, v := range b.extraHeader {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, b.extraHeader)
 
 	return req, nil
 }
@@ -383,15 +401,26 @@ func (b RequestBuilder) newOpenAIMessage(msg llm.Message) (openai.ChatCompletion
 			return openai.AssistantMessage(msg.Content[0].Text.Content), nil
 		}
 
-		content := ""
-		reasoningContent := ""
+		var content strings.Builder
+		var reasoningContent strings.Builder
+		var toolCalls []openai.ChatCompletionMessageToolCallParam
+		var refusal param.Opt[string]
 		for _, part := range msg.Content {
 			switch {
 			case part.IsReasoning():
-				reasoningContent += part.Reasoning.Content
+				reasoningContent.WriteString(part.Reasoning.Content)
 			case part.IsText():
-				content += part.Text.Content
+				content.WriteString(part.Text.Content)
 			case part.IsRefusal():
+				refusal = param.NewOpt(part.Refusal.Content)
+			case part.IsToolCall():
+				toolCalls = append(toolCalls, openai.ChatCompletionMessageToolCallParam{
+					ID: part.ToolCall.ID,
+					Function: openai.ChatCompletionMessageToolCallFunctionParam{
+						Name:      part.ToolCall.Name,
+						Arguments: part.ToolCall.Arguments,
+					},
+				})
 			default:
 				return openai.ChatCompletionMessageParamUnion{},
 					fmt.Errorf("assistant message only support text content")
@@ -399,12 +428,14 @@ func (b RequestBuilder) newOpenAIMessage(msg llm.Message) (openai.ChatCompletion
 		}
 
 		am := openai.ChatCompletionAssistantMessageParam{
+			Refusal:   refusal,
+			ToolCalls: toolCalls,
 			Content: openai.ChatCompletionAssistantMessageParamContentUnion{
-				OfString: param.NewOpt(content),
+				OfString: param.NewOpt(content.String()),
 			},
 		}
 		if b.reasoningContentField != "" {
-			am.SetExtraFields(map[string]any{b.reasoningContentField: reasoningContent})
+			am.SetExtraFields(map[string]any{b.reasoningContentField: reasoningContent.String()})
 		}
 
 		return openai.ChatCompletionMessageParamUnion{
