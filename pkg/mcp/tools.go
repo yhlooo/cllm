@@ -41,11 +41,13 @@ var _ llm.Tool = (*mcpTool)(nil)
 
 // Desc 返回工具描述信息
 func (t *mcpTool) Desc() llm.ToolDesc {
+	inputSchema, _ := t.desc.InputSchema.(map[string]any)
+	outputSchema, _ := t.desc.OutputSchema.(map[string]any)
 	return llm.ToolDesc{
 		Name:         t.desc.Name,
 		Description:  t.desc.Description,
-		InputSchema:  t.desc.InputSchema,
-		OutputSchema: t.desc.OutputSchema,
+		InputSchema:  inputSchema,
+		OutputSchema: outputSchema,
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 
@@ -53,13 +54,13 @@ type RequestBuilder struct {
 var _ providers.RequestBuilder = (*RequestBuilder)(nil)
 
 // WithContext 带上上下文
-func (b *RequestBuilder) WithContext(ctx context.Context) providers.RequestBuilder {
+func (b RequestBuilder) WithContext(ctx context.Context) providers.RequestBuilder {
 	b.ctx = ctx
 	return b
 }
 
 // WithURL 带上 URL
-func (b *RequestBuilder) WithURL(url string) providers.RequestBuilder {
+func (b RequestBuilder) WithURL(url string) providers.RequestBuilder {
 	if url == "" {
 		return b
 	}
@@ -68,7 +69,7 @@ func (b *RequestBuilder) WithURL(url string) providers.RequestBuilder {
 }
 
 // WithBaseURL 带上 URL 前缀，自动拼接 /v1/messages
-func (b *RequestBuilder) WithBaseURL(baseURL string) providers.RequestBuilder {
+func (b RequestBuilder) WithBaseURL(baseURL string) providers.RequestBuilder {
 	if baseURL == "" {
 		return b
 	}
@@ -77,13 +78,13 @@ func (b *RequestBuilder) WithBaseURL(baseURL string) providers.RequestBuilder {
 }
 
 // WithAPIKey 带上认证 API Key
-func (b *RequestBuilder) WithAPIKey(apiKey string) providers.RequestBuilder {
+func (b RequestBuilder) WithAPIKey(apiKey string) providers.RequestBuilder {
 	b.apiKey = apiKey
 	return b
 }
 
 // WithHeader 带上请求头
-func (b *RequestBuilder) WithHeader(key, value string) providers.RequestBuilder {
+func (b RequestBuilder) WithHeader(key, value string) providers.RequestBuilder {
 	if b.extraHeader == nil {
 		b.extraHeader = http.Header{}
 	}
@@ -92,19 +93,25 @@ func (b *RequestBuilder) WithHeader(key, value string) providers.RequestBuilder 
 }
 
 // WithModel 带上模型名
-func (b *RequestBuilder) WithModel(model string) providers.RequestBuilder {
-	b.model = anthropic.Model(model)
+func (b RequestBuilder) WithModel(model string) providers.RequestBuilder {
+	b.model = model
+	return b
+}
+
+// WithTools 带上可用工具
+func (b RequestBuilder) WithTools(_ []llm.ToolDesc) providers.RequestBuilder {
+	// TODO: ...
 	return b
 }
 
 // WithStream 带上指定流式模式开关
-func (b *RequestBuilder) WithStream(enabled bool) providers.RequestBuilder {
+func (b RequestBuilder) WithStream(enabled bool) providers.RequestBuilder {
 	b.stream = enabled
 	return b
 }
 
 // WithOptions 带上指定请求选项
-func (b *RequestBuilder) WithOptions(opts providers.RequestOptions) providers.RequestBuilder {
+func (b RequestBuilder) WithOptions(opts providers.RequestOptions) providers.RequestBuilder {
 	aOpts, ok := opts.(*RequestOptions)
 	if !ok {
 		b.errors = append(b.errors, fmt.Errorf(
@@ -147,7 +154,7 @@ func (b *RequestBuilder) WithOptions(opts providers.RequestOptions) providers.Re
 }
 
 // WithMessages 带上消息
-func (b *RequestBuilder) WithMessages(messages ...llm.Message) providers.RequestBuilder {
+func (b RequestBuilder) WithMessages(messages ...llm.Message) providers.RequestBuilder {
 	for _, msg := range messages {
 		switch msg.Role {
 		case llm.RoleSystem:
@@ -245,7 +252,7 @@ func newAnthropicAssistantMessage(msg llm.Message) (anthropic.MessageParam, erro
 }
 
 // BuildBody 构建请求体内容
-func (b *RequestBuilder) BuildBody() (any, error) {
+func (b RequestBuilder) BuildBody() (any, error) {
 	if len(b.errors) > 0 {
 		return nil, errors.Join(b.errors...)
 	}
@@ -290,7 +297,7 @@ func (b *RequestBuilder) BuildBody() (any, error) {
 }
 
 // Build 构建请求
-func (b *RequestBuilder) Build() (*http.Request, error) {
+func (b RequestBuilder) Build() (*http.Request, error) {
 	if len(b.errors) > 0 {
 		return nil, errors.Join(b.errors...)
 	}
@@ -333,9 +340,7 @@ func (b *RequestBuilder) Build() (*http.Request, error) {
 		req.Header.Set("anthropic-beta", b.anthropicBeta)
 	}
 
-	for k, v := range b.extraHeader {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, b.extraHeader)
 
 	return req, nil
 }

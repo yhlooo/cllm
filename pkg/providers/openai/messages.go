@@ -40,6 +40,9 @@ func (msg *ChatCompletionResponse) MessageContent() []llm.MessageContentPart {
 	if oaiMsg.Content != "" {
 		parts = append(parts, llm.TextPart(oaiMsg.Content))
 	}
+	for _, call := range oaiMsg.ToolCalls {
+		parts = append(parts, llm.ToolCallPart(call.ID, call.Function.Name, call.Function.Arguments))
+	}
 	if oaiMsg.Refusal != "" {
 		parts = append(parts, llm.RefusalPart(oaiMsg.Refusal))
 	}

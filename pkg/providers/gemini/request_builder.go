@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 
@@ -81,20 +82,20 @@ type RequestBuilder struct {
 var _ providers.RequestBuilder = (*RequestBuilder)(nil)
 
 // initGenConfig 确保 genConfig 已初始化
-func (b *RequestBuilder) initGenConfig() {
+func (b RequestBuilder) initGenConfig() {
 	if b.genConfig == nil {
 		b.genConfig = &generationConfig{}
 	}
 }
 
 // WithContext 带上上下文
-func (b *RequestBuilder) WithContext(ctx context.Context) providers.RequestBuilder {
+func (b RequestBuilder) WithContext(ctx context.Context) providers.RequestBuilder {
 	b.ctx = ctx
 	return b
 }
 
 // WithURL 带上 URL
-func (b *RequestBuilder) WithURL(url string) providers.RequestBuilder {
+func (b RequestBuilder) WithURL(url string) providers.RequestBuilder {
 	if url == "" {
 		return b
 	}
@@ -103,7 +104,7 @@ func (b *RequestBuilder) WithURL(url string) providers.RequestBuilder {
 }
 
 // WithBaseURL 带上 URL 前缀
-func (b *RequestBuilder) WithBaseURL(baseURL string) providers.RequestBuilder {
+func (b RequestBuilder) WithBaseURL(baseURL string) providers.RequestBuilder {
 	if baseURL == "" {
 		return b
 	}
@@ -112,13 +113,13 @@ func (b *RequestBuilder) WithBaseURL(baseURL string) providers.RequestBuilder {
 }
 
 // WithAPIKey 带上认证 API Key
-func (b *RequestBuilder) WithAPIKey(apiKey string) providers.RequestBuilder {
+func (b RequestBuilder) WithAPIKey(apiKey string) providers.RequestBuilder {
 	b.apiKey = apiKey
 	return b
 }
 
 // WithHeader 带上请求头
-func (b *RequestBuilder) WithHeader(key, value string) providers.RequestBuilder {
+func (b RequestBuilder) WithHeader(key, value string) providers.RequestBuilder {
 	if b.extraHeader == nil {
 		b.extraHeader = http.Header{}
 	}
@@ -127,7 +128,7 @@ func (b *RequestBuilder) WithHeader(key, value string) providers.RequestBuilder 
 }
 
 // WithModel 带上模型名
-func (b *RequestBuilder) WithModel(model string) providers.RequestBuilder {
+func (b RequestBuilder) WithModel(model string) providers.RequestBuilder {
 	if model == "" {
 		return b
 	}
@@ -135,14 +136,20 @@ func (b *RequestBuilder) WithModel(model string) providers.RequestBuilder {
 	return b
 }
 
+// WithTools 带上可用工具
+func (b RequestBuilder) WithTools(_ []llm.ToolDesc) providers.RequestBuilder {
+	// TODO: ...
+	return b
+}
+
 // WithStream 带上指定流式模式开关
-func (b *RequestBuilder) WithStream(enabled bool) providers.RequestBuilder {
+func (b RequestBuilder) WithStream(enabled bool) providers.RequestBuilder {
 	b.stream = enabled
 	return b
 }
 
 // WithOptions 带上指定请求选项
-func (b *RequestBuilder) WithOptions(opts providers.RequestOptions) providers.RequestBuilder {
+func (b RequestBuilder) WithOptions(opts providers.RequestOptions) providers.RequestBuilder {
 	gOpts, ok := opts.(*RequestOptions)
 	if !ok {
 		b.errors = append(b.errors, fmt.Errorf(
@@ -216,7 +223,7 @@ func (b *RequestBuilder) WithOptions(opts providers.RequestOptions) providers.Re
 }
 
 // WithMessages 带上消息
-func (b *RequestBuilder) WithMessages(messages ...llm.Message) providers.RequestBuilder {
+func (b RequestBuilder) WithMessages(messages ...llm.Message) providers.RequestBuilder {
 	for _, msg := range messages {
 		switch msg.Role {
 		case llm.RoleSystem:
@@ -254,7 +261,7 @@ func (b *RequestBuilder) WithMessages(messages ...llm.Message) providers.Request
 }
 
 // convertMessageToContent 将内部 Message 转换为 genai.Content
-func (b *RequestBuilder) convertMessageToContent(msg llm.Message) *genai.Content {
+func (b RequestBuilder) convertMessageToContent(msg llm.Message) *genai.Content {
 	if len(msg.Content) == 0 {
 		return nil
 	}
@@ -290,7 +297,7 @@ func (b *RequestBuilder) convertMessageToContent(msg llm.Message) *genai.Content
 }
 
 // appendContent 添加 Content 到列表，处理连续同角色合并
-func (b *RequestBuilder) appendContent(content *genai.Content) {
+func (b RequestBuilder) appendContent(content *genai.Content) {
 	if len(b.contents) > 0 && b.contents[len(b.contents)-1].Role == content.Role {
 		// 同角色合并
 		b.contents[len(b.contents)-1].Parts = append(
@@ -301,7 +308,7 @@ func (b *RequestBuilder) appendContent(content *genai.Content) {
 }
 
 // BuildBody 构建请求体内容
-func (b *RequestBuilder) BuildBody() (any, error) {
+func (b RequestBuilder) BuildBody() (any, error) {
 	if len(b.errors) > 0 {
 		return nil, errors.Join(b.errors...)
 	}
@@ -315,7 +322,7 @@ func (b *RequestBuilder) BuildBody() (any, error) {
 }
 
 // Build 构建请求
-func (b *RequestBuilder) Build() (*http.Request, error) {
+func (b RequestBuilder) Build() (*http.Request, error) {
 	if len(b.errors) > 0 {
 		return nil, errors.Join(b.errors...)
 	}
@@ -355,9 +362,7 @@ func (b *RequestBuilder) Build() (*http.Request, error) {
 	if b.apiKey != "" {
 		req.Header.Set("X-Goog-Api-Key", b.apiKey)
 	}
-	for k, v := range b.extraHeader {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, b.extraHeader)
 
 	return req, nil
 }

@@ -31,12 +31,11 @@ const (
 
 // MessageContentPart 消息内容块
 type MessageContentPart struct {
-	Reasoning      *MessageContentTextPart           `json:"reasoning,omitempty"`
-	Text           *MessageContentTextPart           `json:"text,omitempty"`
-	Blob           *MessageContentBlobPart           `json:"blob,omitempty"`
-	Refusal        *MessageContentTextPart           `json:"refusal,omitempty"`
-	ToolCall       *MessageContentToolCallPart       `json:"toolCall,omitempty"`
-	ToolCallResult *MessageContentToolCallResultPart `json:"toolCallResult,omitempty"`
+	Reasoning *MessageContentTextPart     `json:"reasoning,omitempty"`
+	Text      *MessageContentTextPart     `json:"text,omitempty"`
+	Blob      *MessageContentBlobPart     `json:"blob,omitempty"`
+	Refusal   *MessageContentTextPart     `json:"refusal,omitempty"`
+	ToolCall  *MessageContentToolCallPart `json:"toolCall,omitempty"`
 }
 
 // IsReasoning 判断是否是思考内容
@@ -62,11 +61,6 @@ func (part MessageContentPart) IsRefusal() bool {
 // IsToolCall 判断是否是工具调用内容
 func (part MessageContentPart) IsToolCall() bool {
 	return part.ToolCall != nil
-}
-
-// IsToolCallResult 判断是否是工具调用结果内容
-func (part MessageContentPart) IsToolCallResult() bool {
-	return part.ToolCallResult != nil
 }
 
 // MessageContentTextPart 消息内容文本块
@@ -118,6 +112,27 @@ func AssistantMessage(content ...MessageContentPart) Message {
 	return NewMessage(RoleAssistant, content...)
 }
 
+// ToolCallResultMessage 工具调用结果消息
+func ToolCallResultMessage(id, content string) Message {
+	return Message{
+		Role:       RoleTool,
+		Content:    []MessageContentPart{TextPart(content)},
+		ToolCallID: id,
+	}
+}
+
+// ToolCallErrorMessage 工具调用错误结果消息
+func ToolCallErrorMessage(id string, err error) Message {
+	content, _ := json.Marshal(map[string]string{
+		"error": err.Error(),
+	})
+	return Message{
+		Role:       RoleTool,
+		Content:    []MessageContentPart{TextPart(string(content))},
+		ToolCallID: id,
+	}
+}
+
 // ReasoningPart 创建思考块
 func ReasoningPart(content string) MessageContentPart {
 	return MessageContentPart{
@@ -152,29 +167,6 @@ func ToolCallPart(id, name, arguments string) MessageContentPart {
 			ID:        id,
 			Name:      name,
 			Arguments: arguments,
-		},
-	}
-}
-
-// ToolCallResultPart 工具调用结果块
-func ToolCallResultPart(id, content string) MessageContentPart {
-	return MessageContentPart{
-		ToolCallResult: &MessageContentToolCallResultPart{
-			ID:      id,
-			Content: content,
-		},
-	}
-}
-
-// ToolCallErrorPart 工具调用错误结果块
-func ToolCallErrorPart(id string, err error) MessageContentPart {
-	content, _ := json.Marshal(map[string]string{
-		"error": err.Error(),
-	})
-	return MessageContentPart{
-		ToolCallResult: &MessageContentToolCallResultPart{
-			ID:      id,
-			Content: string(content),
 		},
 	}
 }
