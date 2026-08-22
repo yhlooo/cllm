@@ -30,6 +30,7 @@ func NewCallLLMOptions(p providers.Provider) CallLLMOptions {
 type CallLLMOptions struct {
 	providers.ProviderOptions
 	drivers.CallLLMOptions
+	drivers.CallLLMInput
 
 	SessionFile string
 }
@@ -105,7 +106,7 @@ func newCallLLMCommand(p providers.Provider, desc string) *cobra.Command {
 				DebugOutput:  os.Stderr,
 				Verbose:      globalOpts.Verbose,
 			}
-			return driver.CallLLM(ctx, opts.CallLLMOptions)
+			return driver.ReAct(ctx, opts.CallLLMInput, opts.CallLLMOptions)
 		},
 	}
 

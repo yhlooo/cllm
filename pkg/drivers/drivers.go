@@ -26,6 +26,16 @@ type DefaultDriver struct {
 	DebugOutput io.Writer
 	// 是否打印更多日志
 	Verbose bool
+	// Re-Act 循环中最大 LLM 调用轮次， 0 表示不限制
+	MaxTurn int
+
+	tools   []llm.ToolDesc
+	toolMap map[string]llm.Tool
+}
+
+// RegisterMCPServer 注册 MCP 服务
+func (d *DefaultDriver) RegisterMCPServer() {
+	// TODO: ...
 }
 
 // CallLLMOptions 请求 LLM 选项
@@ -43,13 +53,6 @@ type CallLLMOptions struct {
 	// 是否开启流式模式
 	Stream bool
 
-	// 系统提示词
-	SystemPrompt string
-	// 附件
-	Attachments []string
-	// 用户提示词
-	UserPrompts []string
-
 	// 其它供应商专有请求选项
 	Extra providers.RequestOptions
 
@@ -61,53 +64,42 @@ type CallLLMOptions struct {
 	DryRun bool
 }
 
-// CallLLM 请求 LLM
-func (d *DefaultDriver) CallLLM(ctx context.Context, opts CallLLMOptions) error {
-	// 创建请求构造器
-	builder := d.Provider.NewRequestBuilder().
-		WithContext(ctx).
-		WithBaseURL(opts.BaseURL).
-		WithURL(opts.URL).
-		WithAPIKey(opts.APIKey).
-		WithModel(opts.Model).
-		WithStream(opts.Stream).
-		WithOptions(opts.Extra)
+// CallLLMInput 调用 LLM 输入
+type CallLLMInput struct {
+	// 系统提示词
+	SystemPrompt string
+	// 附件
+	Attachments []string
+	// 用户提示词
+	UserPrompts []string
+}
 
-	// 添加请求头
-	for _, h := range opts.Headers {
-		key, value, err := parseHeader(h)
-		if err != nil {
-			return fmt.Errorf("invalid header %q: %w (must be in format 'Key: value')", h, err)
-		}
-		builder = builder.WithHeader(key, value)
-	}
+// ReAct 推理 -> 行动 -> 推理 -> .. 循环
+func (d *DefaultDriver) ReAct(ctx context.Context, in CallLLMInput, opts CallLLMOptions) error {
+	var messages []llm.Message
 
 	// 加载历史消息
 	history, err := d.SessionStore.Load()
 	if err != nil {
 		return fmt.Errorf("load session history error: %w", err)
 	}
-	builder = builder.WithMessages(history...)
+	messages = append(messages, history...)
 
 	// 添加系统消息
-	if opts.SystemPrompt != "" {
-		spMsg := llm.SystemMessage(llm.TextPart(opts.SystemPrompt))
-		builder = builder.WithMessages(spMsg)
-		if err := d.SessionStore.Add(spMsg); err != nil {
-			return fmt.Errorf("store system message error: %w", err)
-		}
+	if in.SystemPrompt != "" {
+		messages = append(messages, llm.SystemMessage(llm.TextPart(in.SystemPrompt)))
 	}
 
 	// 组装用户消息
 	var userParts []llm.MessageContentPart
-	for _, path := range opts.Attachments {
+	for _, path := range in.Attachments {
 		p, err := llm.ReadBlobFile(path)
 		if err != nil {
 			return fmt.Errorf("read attachment %q error: %w", path, err)
 		}
 		userParts = append(userParts, p)
 	}
-	for _, prompt := range opts.UserPrompts {
+	for _, prompt := range in.UserPrompts {
 		attachmentParts, err := llm.ParseTextAttachments(prompt)
 		if err != nil {
 			return err
@@ -116,17 +108,100 @@ func (d *DefaultDriver) CallLLM(ctx context.Context, opts CallLLMOptions) error 
 		userParts = append(userParts, llm.TextPart(prompt))
 	}
 	if len(userParts) > 0 {
-		usrMsg := llm.UserMessage(userParts...)
-		builder = builder.WithMessages(usrMsg)
-		if err := d.SessionStore.Add(usrMsg); err != nil {
-			return fmt.Errorf("store user message error: %w", err)
+		messages = append(messages, llm.UserMessage(userParts...))
+	}
+
+	turn := 0
+	for {
+		turn++
+		outMsg, err := d.CallLLM(ctx, messages, opts)
+		if err != nil {
+			return fmt.Errorf("call llm turn %d error: %w", turn, err)
 		}
+		if outMsg == nil || len(d.tools) == 0 {
+			break
+		}
+
+		// 获取工具调用请求
+		var toolCalls []*llm.MessageContentToolCallPart
+		for _, c := range outMsg.Content {
+			if c.IsToolCall() {
+				toolCalls = append(toolCalls, c.ToolCall)
+			}
+		}
+
+		if len(toolCalls) == 0 {
+			break
+		}
+
+		if d.MaxTurn > 0 && turn >= d.MaxTurn {
+			return fmt.Errorf("max turn exceeded: %d", turn)
+		}
+
+		messages = append(messages, *outMsg)
+
+		// 工具调用
+		toolResults := make([]llm.MessageContentPart, 0, len(toolCalls))
+		for _, call := range toolCalls {
+			tool, ok := d.toolMap[call.Name]
+			if !ok {
+				// TODO: 通过 formatter 输出错误信息
+				toolResults = append(toolResults, llm.ToolCallErrorPart(
+					call.ID,
+					fmt.Errorf("tool %q not found", call.Name),
+				))
+				continue
+			}
+
+			ret, err := tool.Call(ctx, call.Arguments)
+			if err != nil {
+				// TODO: 通过 formatter 输出错误信息
+				toolResults = append(toolResults, llm.ToolCallErrorPart(
+					call.ID,
+					fmt.Errorf("call tool %q error: %w", call.Name, err),
+				))
+				continue
+			}
+
+			// TODO: 通过 formatter 输出结果
+			toolResults = append(toolResults, llm.ToolCallResultPart(call.ID, ret))
+		}
+		messages = append(messages, llm.NewMessage(llm.RoleTool, toolResults...))
+	}
+
+	return nil
+}
+
+// CallLLM 请求 LLM
+func (d *DefaultDriver) CallLLM(
+	ctx context.Context,
+	messages []llm.Message,
+	opts CallLLMOptions,
+) (*llm.Message, error) {
+	// 创建请求构造器
+	builder := d.Provider.NewRequestBuilder().
+		WithContext(ctx).
+		WithBaseURL(opts.BaseURL).
+		WithURL(opts.URL).
+		WithAPIKey(opts.APIKey).
+		WithModel(opts.Model).
+		WithStream(opts.Stream).
+		WithOptions(opts.Extra).
+		WithMessages(messages...)
+
+	// 添加请求头
+	for _, h := range opts.Headers {
+		key, value, err := parseHeader(h)
+		if err != nil {
+			return nil, fmt.Errorf("invalid header %q: %w (must be in format 'Key: value')", h, err)
+		}
+		builder = builder.WithHeader(key, value)
 	}
 
 	// 构建请求
 	req, err := builder.Build()
 	if err != nil {
-		return fmt.Errorf("build request error: %w", err)
+		return nil, fmt.Errorf("build request error: %w", err)
 	}
 	if d.Verbose {
 		var reqBody any
@@ -140,13 +215,20 @@ func (d *DefaultDriver) CallLLM(ctx context.Context, opts CallLLMOptions) error 
 		reqBody, _ := builder.BuildBody()
 		reqBodyRaw, _ := json.MarshalIndent(reqBody, "", "  ")
 		_, err = fmt.Fprintln(d.Output, string(reqBodyRaw))
-		return err
+		return nil, err
+	}
+
+	// 记录输入消息
+	for _, msg := range messages {
+		if err := d.SessionStore.Add(msg); err != nil {
+			return nil, fmt.Errorf("store input message error: %w", err)
+		}
 	}
 
 	// 发送请求
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("send request error: %w", err)
+		return nil, fmt.Errorf("send request error: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if d.Verbose {
@@ -155,7 +237,7 @@ func (d *DefaultDriver) CallLLM(ctx context.Context, opts CallLLMOptions) error 
 
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(d.Output, resp.Body)
-		return fmt.Errorf("unexpected status code: %d (!= 200)", resp.StatusCode)
+		return nil, fmt.Errorf("unexpected status code: %d (!= 200)", resp.StatusCode)
 	}
 
 	// 输出结果
@@ -165,44 +247,51 @@ func (d *DefaultDriver) CallLLM(ctx context.Context, opts CallLLMOptions) error 
 		opts.ShowReasoningContent,
 	)
 	if err != nil {
-		return fmt.Errorf("new formatter error: %w", err)
-	}
-	if opts.Stream {
-		err = d.handleStreamResponse(resp, formatter)
-	} else {
-		err = d.handleUnaryResponse(resp, formatter)
-	}
-	if err != nil {
-		return fmt.Errorf("read from response error: %w", err)
+		return nil, fmt.Errorf("new formatter error: %w", err)
 	}
 
-	return nil
+	var outMsg *llm.Message
+	if opts.Stream {
+		outMsg, err = d.handleStreamResponse(resp, formatter)
+	} else {
+		outMsg, err = d.handleUnaryResponse(resp, formatter)
+	}
+	if err != nil {
+		return outMsg, fmt.Errorf("read from response error: %w", err)
+	}
+
+	// 记录输出消息
+	if err := d.SessionStore.Add(*outMsg); err != nil {
+		return outMsg, fmt.Errorf("store assistant message error: %w", err)
+	}
+
+	return outMsg, nil
 }
 
 // handleUnaryResponse 处理一元响应
-func (d *DefaultDriver) handleUnaryResponse(resp *http.Response, formatter providers.Formatter) error {
+func (d *DefaultDriver) handleUnaryResponse(resp *http.Response, formatter providers.Formatter) (*llm.Message, error) {
 	// 解析响应
 	decoder := d.Provider.NewDecoder(resp.Body, false)
 	data, err := decoder.Next()
 	if err != nil {
-		return fmt.Errorf("decode response error: %w", err)
+		return nil, fmt.Errorf("decode response error: %w", err)
 	}
 
 	// 格式化输出
 	if err := formatter.Format(data); err != nil {
-		return fmt.Errorf("format output data error: %w, content: %s", err, string(data.Raw()))
+		return nil, fmt.Errorf("format output data error: %w, content: %s", err, string(data.Raw()))
 	}
 
-	// 记录历史
-	if err := d.SessionStore.Add(llm.AssistantMessage(data.MessageContent()...)); err != nil {
-		return fmt.Errorf("store assistant message error: %w", err)
-	}
+	outMsg := llm.AssistantMessage(data.MessageContent()...)
 
-	return nil
+	return &outMsg, nil
 }
 
 // handleStreamResponse 处理流式响应
-func (d *DefaultDriver) handleStreamResponse(resp *http.Response, formatter providers.Formatter) error {
+func (d *DefaultDriver) handleStreamResponse(
+	resp *http.Response,
+	formatter providers.Formatter,
+) (*llm.Message, error) {
 	decoder := d.Provider.NewDecoder(resp.Body, true)
 
 	var parts []llm.MessageContentPart
@@ -213,23 +302,20 @@ func (d *DefaultDriver) handleStreamResponse(resp *http.Response, formatter prov
 			if errors.Is(err, io.EOF) {
 				break
 			}
-			return fmt.Errorf("decode chunk error: %w", err)
+			return nil, fmt.Errorf("decode chunk error: %w", err)
 		}
 
 		// 格式化输出
 		if err := formatter.Format(data); err != nil {
-			return fmt.Errorf("format output data error: %w, content: %s", err, string(data.Raw()))
+			return nil, fmt.Errorf("format output data error: %w, content: %s", err, string(data.Raw()))
 		}
 
 		parts = append(parts, data.MessageContent()...)
 	}
 
-	// 记录历史
-	if err := d.SessionStore.Add(llm.AssistantMessage(parts...)); err != nil {
-		return fmt.Errorf("store assistant message error: %w", err)
-	}
+	outMsg := llm.AssistantMessage(parts...)
 
-	return nil
+	return &outMsg, nil
 }
 
 // printRequest 打印请求
