@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"google.golang.org/genai"
+
+	"github.com/yhlooo/cllm/pkg/providers"
 )
 
 // TestMessageContentFromResponseFunctionCall 测试 functionCall part 解析
@@ -75,6 +77,57 @@ func TestMessageContentFromResponseFunctionCallThoughtSignature(t *testing.T) {
 	// 签名以 base64 编码存入 Meta
 	if got := decodeThoughtSignature(parts[0].ToolCall.Meta); string(got) != string(signature) {
 		t.Errorf("expect thoughtSignature preserved, got: %q", got)
+	}
+}
+
+// TestRetryableReason 测试 MALFORMED_FUNCTION_CALL 标记为可重试
+func TestRetryableReason(t *testing.T) {
+	malformed := genai.GenerateContentResponse{
+		Candidates: []*genai.Candidate{
+			{FinishReason: genai.FinishReasonMalformedFunctionCall},
+		},
+	}
+	if reason, ok := retryableReason(malformed); !ok || reason != string(genai.FinishReasonMalformedFunctionCall) {
+		t.Errorf("expect retryable for MALFORMED_FUNCTION_CALL, got: %q, %v", reason, ok)
+	}
+
+	stop := genai.GenerateContentResponse{
+		Candidates: []*genai.Candidate{
+			{FinishReason: genai.FinishReasonStop},
+		},
+	}
+	if _, ok := retryableReason(stop); ok {
+		t.Errorf("expect not retryable for STOP")
+	}
+
+	empty := genai.GenerateContentResponse{}
+	if _, ok := retryableReason(empty); ok {
+		t.Errorf("expect not retryable for empty response")
+	}
+}
+
+// TestGenerateContentChunkRetryableReason 测试流式 chunk 的可重试标记
+func TestGenerateContentChunkRetryableReason(t *testing.T) {
+	chunk := &GenerateContentChunk{
+		GenerateContentResponse: genai.GenerateContentResponse{
+			Candidates: []*genai.Candidate{
+				{FinishReason: genai.FinishReasonMalformedFunctionCall},
+			},
+		},
+	}
+	if err := providers.RetryableErrorFrom(chunk); err == nil {
+		t.Errorf("expect retryable error from malformed chunk")
+	}
+
+	normal := &GenerateContentChunk{
+		GenerateContentResponse: genai.GenerateContentResponse{
+			Candidates: []*genai.Candidate{
+				{FinishReason: genai.FinishReasonStop},
+			},
+		},
+	}
+	if err := providers.RetryableErrorFrom(normal); err != nil {
+		t.Errorf("expect no retryable error from normal chunk, got: %v", err)
 	}
 }
 

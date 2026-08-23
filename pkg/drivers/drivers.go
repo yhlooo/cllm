@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/go-logr/logr"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/yhlooo/cllm/pkg/llm"
@@ -34,6 +35,8 @@ type DefaultDriver struct {
 	Verbose bool
 	// Re-Act 循环中最大 LLM 调用轮次， 0 表示不限制
 	MaxTurn int
+	// 单轮 LLM 请求的最大尝试次数（含首次请求，供应商标记响应可重试时生效），0 表示使用默认值
+	MaxCallAttempts int
 
 	tools       []llm.ToolDesc
 	toolMap     map[string]llm.Tool
@@ -58,6 +61,9 @@ const (
 	StdioMCPServer MCPServerType = "stdio"
 	HTTPMCPServer  MCPServerType = "http"
 )
+
+// defaultMaxCallAttempts 单轮 LLM 请求的默认最大尝试次数
+const defaultMaxCallAttempts = 3
 
 // ConnectMCPServer 连接 MCP 服务
 func (d *DefaultDriver) ConnectMCPServer(ctx context.Context, opts MCPConnectOptions) error {
@@ -257,87 +263,116 @@ func (d *DefaultDriver) CallLLM(
 	history, messages []llm.Message,
 	opts CallLLMOptions,
 ) (*llm.Message, error) {
-	// 创建请求构造器
-	builder := d.Provider.NewRequestBuilder().
-		WithContext(ctx).
-		WithBaseURL(opts.BaseURL).
-		WithURL(opts.URL).
-		WithAPIKey(opts.APIKey).
-		WithModel(opts.Model).
-		WithStream(opts.Stream).
-		WithTools(d.tools).
-		WithOptions(opts.Extra).
-		WithMessages(history...).
-		WithMessages(messages...)
+	logger := logr.FromContextOrDiscard(ctx)
 
-	// 添加请求头
-	for _, h := range opts.Headers {
-		key, value, err := parseHeader(h)
-		if err != nil {
-			return nil, fmt.Errorf("invalid header %q: %w (must be in format 'Key: value')", h, err)
-		}
-		builder = builder.WithHeader(key, value)
-	}
-
-	// 构建请求
-	req, err := builder.Build()
-	if err != nil {
-		return nil, fmt.Errorf("build request error: %w", err)
-	}
-	if d.Verbose {
-		var reqBody any
-		if !opts.DryRun {
-			reqBody, _ = builder.BuildBody()
-		}
-		printRequest(d.DebugOutput, req, reqBody)
-	}
-
-	if opts.DryRun {
-		reqBody, _ := builder.BuildBody()
-		reqBodyRaw, _ := json.MarshalIndent(reqBody, "", "  ")
-		_, err = fmt.Fprintln(d.Output, string(reqBodyRaw))
-		return nil, err
-	}
-
-	// 记录输入消息
-	for _, msg := range messages {
-		if err := d.SessionStore.Add(msg); err != nil {
-			return nil, fmt.Errorf("store input message error: %w", err)
-		}
-	}
-
-	// 发送请求
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("send request error: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if d.Verbose {
-		printResponse(d.DebugOutput, resp)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		_, _ = io.Copy(d.Output, resp.Body)
-		return nil, fmt.Errorf("unexpected status code: %d (!= 200)", resp.StatusCode)
-	}
-
-	// 输出结果
-	formatter, err := d.Provider.NewFormatter(
-		d.Output,
-		providers.OutputFormat(opts.OutputFormat),
-		opts.ShowReasoningContent,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("new formatter error: %w", err)
+	// 单轮请求的最大尝试次数
+	maxAttempts := d.MaxCallAttempts
+	if maxAttempts <= 0 {
+		maxAttempts = defaultMaxCallAttempts
 	}
 
 	var outMsg *llm.Message
-	if opts.Stream {
-		outMsg, err = d.handleStreamResponse(resp, formatter)
-	} else {
-		outMsg, err = d.handleUnaryResponse(resp, formatter)
-	}
-	if err != nil {
+	for attempt := 1; ; attempt++ {
+		// 创建请求构造器
+		builder := d.Provider.NewRequestBuilder().
+			WithContext(ctx).
+			WithBaseURL(opts.BaseURL).
+			WithURL(opts.URL).
+			WithAPIKey(opts.APIKey).
+			WithModel(opts.Model).
+			WithStream(opts.Stream).
+			WithTools(d.tools).
+			WithOptions(opts.Extra).
+			WithMessages(history...).
+			WithMessages(messages...)
+
+		// 添加请求头
+		for _, h := range opts.Headers {
+			key, value, err := parseHeader(h)
+			if err != nil {
+				return nil, fmt.Errorf("invalid header %q: %w (must be in format 'Key: value')", h, err)
+			}
+			builder = builder.WithHeader(key, value)
+		}
+
+		// 构建请求
+		req, err := builder.Build()
+		if err != nil {
+			return nil, fmt.Errorf("build request error: %w", err)
+		}
+		if d.Verbose {
+			var reqBody any
+			if !opts.DryRun {
+				reqBody, _ = builder.BuildBody()
+			}
+			printRequest(d.DebugOutput, req, reqBody)
+		}
+
+		if opts.DryRun {
+			reqBody, _ := builder.BuildBody()
+			reqBodyRaw, _ := json.MarshalIndent(reqBody, "", "  ")
+			_, err = fmt.Fprintln(d.Output, string(reqBodyRaw))
+			return nil, err
+		}
+
+		// 记录输入消息（请求构建成功后、发送前记录；重试时消息相同，仅首次记录）
+		if attempt == 1 {
+			for _, msg := range messages {
+				if err := d.SessionStore.Add(msg); err != nil {
+					return nil, fmt.Errorf("store input message error: %w", err)
+				}
+			}
+		}
+
+		// 发送请求
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("send request error: %w", err)
+		}
+		if d.Verbose {
+			printResponse(d.DebugOutput, resp)
+		}
+
+		if resp.StatusCode != http.StatusOK {
+			_, _ = io.Copy(d.Output, resp.Body)
+			_ = resp.Body.Close()
+			return nil, fmt.Errorf("unexpected status code: %d (!= 200)", resp.StatusCode)
+		}
+
+		// 输出结果
+		formatter, err := d.Provider.NewFormatter(
+			d.Output,
+			providers.OutputFormat(opts.OutputFormat),
+			opts.ShowReasoningContent,
+		)
+		if err != nil {
+			_ = resp.Body.Close()
+			return nil, fmt.Errorf("new formatter error: %w", err)
+		}
+
+		if opts.Stream {
+			outMsg, err = d.handleStreamResponse(resp, formatter)
+		} else {
+			outMsg, err = d.handleUnaryResponse(resp, formatter)
+		}
+		_ = resp.Body.Close()
+
+		if err == nil {
+			break
+		}
+
+		// 供应商标记了可重试的响应异常（如 Gemini 的 MALFORMED_FUNCTION_CALL），
+		// 在重试次数上限内重试本轮请求
+		var retryableErr providers.RetryableError
+		if attempt < maxAttempts && errors.As(err, &retryableErr) {
+			logger.Info(
+				"retry request due to retryable response error",
+				"attempt", attempt,
+				"reason", retryableErr.Reason,
+			)
+			continue
+		}
+
 		return outMsg, fmt.Errorf("read from response error: %w", err)
 	}
 
@@ -356,6 +391,11 @@ func (d *DefaultDriver) handleUnaryResponse(resp *http.Response, formatter provi
 	data, err := decoder.Next()
 	if err != nil {
 		return nil, fmt.Errorf("decode response error: %w", err)
+	}
+
+	// 供应商标记了可重试的响应异常，跳过输出（由上层重试本轮请求）
+	if err := providers.RetryableErrorFrom(data); err != nil {
+		return nil, err
 	}
 
 	// 格式化输出
@@ -384,6 +424,11 @@ func (d *DefaultDriver) handleStreamResponse(
 				break
 			}
 			return nil, fmt.Errorf("decode chunk error: %w", err)
+		}
+
+		// 供应商标记了可重试的响应异常，跳过输出（由上层重试本轮请求）
+		if err := providers.RetryableErrorFrom(data); err != nil {
+			return nil, err
 		}
 
 		// 格式化输出
