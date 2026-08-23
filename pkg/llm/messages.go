@@ -82,12 +82,6 @@ type MessageContentToolCallPart struct {
 	Arguments string `json:"arguments,omitempty"`
 }
 
-// MessageContentToolCallResultPart 消息内容工具调用结果块
-type MessageContentToolCallResultPart struct {
-	ID      string `json:"id"`
-	Content string `json:"content,omitempty"`
-}
-
 // NewMessage 创建消息
 func NewMessage(role Role, content ...MessageContentPart) Message {
 	return Message{
@@ -108,8 +102,43 @@ func UserMessage(content ...MessageContentPart) Message {
 
 // AssistantMessage 创建助手消息
 func AssistantMessage(content ...MessageContentPart) Message {
-	// TODO: 合并同类 part
-	return NewMessage(RoleAssistant, content...)
+	// 合并同类 part
+	reasoning := &strings.Builder{}
+	c := &strings.Builder{}
+	var toolCalls []MessageContentPart
+	refusal := &strings.Builder{}
+	for _, part := range content {
+		switch {
+		case part.IsReasoning():
+			reasoning.WriteString(part.Reasoning.Content)
+		case part.IsText():
+			c.WriteString(part.Text.Content)
+		case part.IsRefusal():
+			refusal.WriteString(part.Refusal.Content)
+		case part.IsToolCall():
+			if part.ToolCall.ID != "" {
+				toolCalls = append(toolCalls, ToolCallPart(
+					part.ToolCall.ID,
+					part.ToolCall.Name,
+					part.ToolCall.Arguments,
+				))
+			} else if len(toolCalls) > 0 {
+				toolCalls[len(toolCalls)-1].ToolCall.Arguments += part.ToolCall.Arguments
+			}
+		}
+	}
+
+	var mergedContent []MessageContentPart
+	if reasoning.Len() > 0 {
+		mergedContent = append(mergedContent, ReasoningPart(reasoning.String()))
+	}
+	mergedContent = append(mergedContent, TextPart(c.String()))
+	if refusal.Len() > 0 {
+		mergedContent = append(mergedContent, RefusalPart(refusal.String()))
+	}
+	mergedContent = append(mergedContent, toolCalls...)
+
+	return NewMessage(RoleAssistant, mergedContent...)
 }
 
 // ToolCallResultMessage 工具调用结果消息

@@ -414,13 +414,17 @@ func (b RequestBuilder) newOpenAIMessage(msg llm.Message) (openai.ChatCompletion
 			case part.IsRefusal():
 				refusal = param.NewOpt(part.Refusal.Content)
 			case part.IsToolCall():
-				toolCalls = append(toolCalls, openai.ChatCompletionMessageToolCallParam{
-					ID: part.ToolCall.ID,
-					Function: openai.ChatCompletionMessageToolCallFunctionParam{
-						Name:      part.ToolCall.Name,
-						Arguments: part.ToolCall.Arguments,
-					},
-				})
+				if part.ToolCall.ID != "" {
+					toolCalls = append(toolCalls, openai.ChatCompletionMessageToolCallParam{
+						ID: part.ToolCall.ID,
+						Function: openai.ChatCompletionMessageToolCallFunctionParam{
+							Name:      part.ToolCall.Name,
+							Arguments: part.ToolCall.Arguments,
+						},
+					})
+				} else if len(toolCalls) > 0 {
+					toolCalls[len(toolCalls)-1].Function.Arguments += part.ToolCall.Arguments
+				}
 			default:
 				return openai.ChatCompletionMessageParamUnion{},
 					fmt.Errorf("assistant message only support text content")
