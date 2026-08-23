@@ -7,11 +7,17 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"os/exec"
 	"sort"
 	"strings"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/yhlooo/cllm/pkg/llm"
+	cllmmcp "github.com/yhlooo/cllm/pkg/mcp"
 	"github.com/yhlooo/cllm/pkg/providers"
+	"github.com/yhlooo/cllm/pkg/version"
 )
 
 // DefaultDriver 默认驱动器
@@ -29,13 +35,84 @@ type DefaultDriver struct {
 	// Re-Act 循环中最大 LLM 调用轮次， 0 表示不限制
 	MaxTurn int
 
-	tools   []llm.ToolDesc
-	toolMap map[string]llm.Tool
+	tools       []llm.ToolDesc
+	toolMap     map[string]llm.Tool
+	mcpSessions []*mcp.ClientSession
 }
 
-// RegisterMCPServer 注册 MCP 服务
-func (d *DefaultDriver) RegisterMCPServer() {
-	// TODO: ...
+// MCPConnectOptions MCP 连接选项
+type MCPConnectOptions struct {
+	Name string        `json:"name"`
+	Type MCPServerType `json:"type,omitempty"`
+
+	Command []string `json:"command,omitempty"`
+	Env     []string `json:"env,omitempty"`
+
+	URL string `json:"url,omitempty"`
+}
+
+// MCPServerType MCP 服务传输类型
+type MCPServerType string
+
+const (
+	StdioMCPServer MCPServerType = "stdio"
+	HTTPMCPServer  MCPServerType = "http"
+)
+
+// ConnectMCPServer 连接 MCP 服务
+func (d *DefaultDriver) ConnectMCPServer(ctx context.Context, opts MCPConnectOptions) error {
+	client := mcp.NewClient(&mcp.Implementation{Name: "cllm", Version: version.Version}, nil)
+
+	var transport mcp.Transport
+	switch opts.Type {
+	case HTTPMCPServer:
+		transport = &mcp.StreamableClientTransport{
+			Endpoint: opts.URL,
+		}
+		// TODO: OAuth Handler
+	case StdioMCPServer:
+		cmd := exec.Command(opts.Command[0], opts.Command[1:]...)
+		cmd.Env = append(os.Environ(), opts.Env...)
+		transport = &mcp.CommandTransport{Command: cmd}
+
+	default:
+		return fmt.Errorf("unsupported mcp server type: %q", opts.Type)
+	}
+
+	sess, err := client.Connect(ctx, transport, nil)
+	if err != nil {
+		return fmt.Errorf("connect mcp server %q error: %w", opts.Name, err)
+	}
+	d.mcpSessions = append(d.mcpSessions, sess)
+
+	tools, err := cllmmcp.LoadTools(ctx, sess)
+	if err != nil {
+		return fmt.Errorf("load tools from mcp server %q error: %w", opts.Name, err)
+	}
+
+	for _, tool := range tools {
+		toolDesc := tool.Desc()
+		toolDesc.Name = fmt.Sprintf("mcp.%s.%s", opts.Name, toolDesc.Name)
+		// 记录工具
+		d.tools = append(d.tools, toolDesc)
+		d.toolMap[toolDesc.Name] = tool
+	}
+
+	return nil
+}
+
+// CloseMCPConnections 关闭 MCP 连接
+func (d *DefaultDriver) CloseMCPConnections() error {
+	var errs []error
+	for _, sess := range d.mcpSessions {
+		if err := sess.Close(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	return nil
 }
 
 // CallLLMOptions 请求 LLM 选项
