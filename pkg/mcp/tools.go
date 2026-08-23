@@ -55,32 +55,25 @@ func (t *mcpTool) Desc() llm.ToolDesc {
 func (t *mcpTool) Call(ctx context.Context, args string) (string, error) {
 	ret, err := t.sess.CallTool(ctx, &mcp.CallToolParams{
 		Name:      t.desc.Name,
-		Arguments: args,
+		Arguments: json.RawMessage(args),
 	})
 	if err != nil {
 		return "", err
 	}
 
-	if len(ret.Content) == 0 {
-		return "", nil
-	}
-	if len(ret.Content) > 1 {
-		retRaw, err := json.Marshal(ret.Content)
-		if err != nil {
-			return "", fmt.Errorf("encode tool call result error: %w", err)
-		}
-		return string(retRaw), nil
+	var retData any
+
+	if ret.StructuredContent != nil {
+		retData = ret.StructuredContent
+	} else if len(ret.Content) == 1 {
+		retData = ret.Content[0]
+	} else if ret.Content != nil {
+		retData = ret.Content
 	}
 
-	content := ret.Content[0]
-	switch typed := content.(type) {
-	case *mcp.TextContent:
-		return typed.Text, nil
-	default:
-		retRaw, err := json.Marshal(ret.Content)
-		if err != nil {
-			return "", fmt.Errorf("encode tool call result error: %w", err)
-		}
-		return string(retRaw), nil
+	retRaw, err := json.Marshal(retData)
+	if err != nil {
+		return "", fmt.Errorf("encode tool call result error: %w", err)
 	}
+	return string(retRaw), nil
 }

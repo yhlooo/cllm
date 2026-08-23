@@ -92,9 +92,12 @@ func (d *DefaultDriver) ConnectMCPServer(ctx context.Context, opts MCPConnectOpt
 
 	for _, tool := range tools {
 		toolDesc := tool.Desc()
-		toolDesc.Name = fmt.Sprintf("mcp.%s.%s", opts.Name, toolDesc.Name)
+		toolDesc.Name = fmt.Sprintf("mcp__%s__%s", opts.Name, toolDesc.Name)
 		// 记录工具
 		d.tools = append(d.tools, toolDesc)
+		if d.toolMap == nil {
+			d.toolMap = make(map[string]llm.Tool)
+		}
 		d.toolMap[toolDesc.Name] = tool
 	}
 
@@ -261,6 +264,7 @@ func (d *DefaultDriver) CallLLM(
 		WithAPIKey(opts.APIKey).
 		WithModel(opts.Model).
 		WithStream(opts.Stream).
+		WithTools(d.tools).
 		WithOptions(opts.Extra).
 		WithMessages(messages...)
 
