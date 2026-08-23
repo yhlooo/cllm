@@ -34,14 +34,14 @@ type generationConfig struct {
 	Temperature                *float32                        `json:"temperature,omitempty"`
 	TopP                       *float32                        `json:"topP,omitempty"`
 	TopK                       *float32                        `json:"topK,omitempty"`
-	CandidateCount             int32                           `json:"candidateCount,omitempty"`
-	MaxOutputTokens            int32                           `json:"maxOutputTokens,omitempty"`
+	CandidateCount             int                             `json:"candidateCount,omitempty"`
+	MaxOutputTokens            int                             `json:"maxOutputTokens,omitempty"`
 	StopSequences              []string                        `json:"stopSequences,omitempty"`
 	ResponseLogprobs           bool                            `json:"responseLogprobs,omitempty"`
-	Logprobs                   *int32                          `json:"logprobs,omitempty"`
+	Logprobs                   *int                            `json:"logprobs,omitempty"`
 	PresencePenalty            *float32                        `json:"presencePenalty,omitempty"`
 	FrequencyPenalty           *float32                        `json:"frequencyPenalty,omitempty"`
-	Seed                       *int32                          `json:"seed,omitempty"`
+	Seed                       *int                            `json:"seed,omitempty"`
 	ResponseMIMEType           string                          `json:"responseMimeType,omitempty"`
 	ResponseSchema             *genai.Schema                   `json:"responseSchema,omitempty"`
 	ResponseJsonSchema         any                             `json:"responseJsonSchema,omitempty"`
@@ -80,13 +80,6 @@ type RequestBuilder struct {
 }
 
 var _ providers.RequestBuilder = (*RequestBuilder)(nil)
-
-// initGenConfig 确保 genConfig 已初始化
-func (b RequestBuilder) initGenConfig() {
-	if b.genConfig == nil {
-		b.genConfig = &generationConfig{}
-	}
-}
 
 // WithContext 带上上下文
 func (b RequestBuilder) WithContext(ctx context.Context) providers.RequestBuilder {
@@ -159,56 +152,43 @@ func (b RequestBuilder) WithOptions(opts providers.RequestOptions) providers.Req
 		return b
 	}
 
+	if b.genConfig == nil {
+		b.genConfig = &generationConfig{}
+	}
+
 	if gOpts.Temperature != 0 {
-		b.initGenConfig()
-		f := float32(gOpts.Temperature)
-		b.genConfig.Temperature = &f
+		b.genConfig.Temperature = new(gOpts.Temperature)
 	}
 	if gOpts.TopP != 0 {
-		b.initGenConfig()
-		f := float32(gOpts.TopP)
-		b.genConfig.TopP = &f
+		b.genConfig.TopP = new(gOpts.TopP)
 	}
 	if gOpts.TopK != 0 {
-		b.initGenConfig()
-		f := float32(gOpts.TopK)
-		b.genConfig.TopK = &f
+		b.genConfig.TopK = new(gOpts.TopK)
 	}
 	if gOpts.MaxOutputTokens != 0 {
-		b.initGenConfig()
-		b.genConfig.MaxOutputTokens = int32(gOpts.MaxOutputTokens)
+		b.genConfig.MaxOutputTokens = gOpts.MaxOutputTokens
 	}
 	if len(gOpts.Stop) > 0 {
-		b.initGenConfig()
 		b.genConfig.StopSequences = gOpts.Stop
 	}
 	if gOpts.Seed != 0 {
-		b.initGenConfig()
-		v := int32(gOpts.Seed)
-		b.genConfig.Seed = &v
+		b.genConfig.Seed = new(gOpts.Seed)
 	}
 	if gOpts.FrequencyPenalty != 0 {
-		b.initGenConfig()
-		f := float32(gOpts.FrequencyPenalty)
-		b.genConfig.FrequencyPenalty = &f
+		b.genConfig.FrequencyPenalty = new(gOpts.FrequencyPenalty)
 	}
 	if gOpts.PresencePenalty != 0 {
-		b.initGenConfig()
-		f := float32(gOpts.PresencePenalty)
-		b.genConfig.PresencePenalty = &f
+		b.genConfig.PresencePenalty = new(gOpts.PresencePenalty)
 	}
 	if gOpts.ResponseMIMEType != "" {
-		b.initGenConfig()
 		b.genConfig.ResponseMIMEType = gOpts.ResponseMIMEType
 	}
 	if gOpts.CandidateCount != 0 {
-		b.initGenConfig()
-		b.genConfig.CandidateCount = int32(gOpts.CandidateCount)
+		b.genConfig.CandidateCount = gOpts.CandidateCount
 	}
 
 	// 思考配置
 	if gOpts.Thinking || gOpts.ThinkingBudget > 0 {
-		b.initGenConfig()
 		thinkingCfg := &genai.ThinkingConfig{
 			IncludeThoughts: true,
 		}
@@ -227,7 +207,11 @@ func (b RequestBuilder) WithMessages(messages ...llm.Message) providers.RequestB
 	for _, msg := range messages {
 		switch msg.Role {
 		case llm.RoleSystem:
-			content := b.convertMessageToContent(msg)
+			content, err := convertMessageToContent(msg)
+			if err != nil {
+				b.errors = append(b.errors, err)
+				continue
+			}
 			if content == nil {
 				continue
 			}
@@ -238,19 +222,27 @@ func (b RequestBuilder) WithMessages(messages ...llm.Message) providers.RequestB
 				b.systemInstruction.Parts = append(b.systemInstruction.Parts, content.Parts...)
 			}
 		case llm.RoleUser:
-			content := b.convertMessageToContent(msg)
+			content, err := convertMessageToContent(msg)
+			if err != nil {
+				b.errors = append(b.errors, err)
+				continue
+			}
 			if content == nil {
 				continue
 			}
 			content.Role = "user"
-			b.appendContent(content)
+			b.contents = appendContent(b.contents, content)
 		case llm.RoleAssistant:
-			content := b.convertMessageToContent(msg)
+			content, err := convertMessageToContent(msg)
+			if err != nil {
+				b.errors = append(b.errors, err)
+				continue
+			}
 			if content == nil {
 				continue
 			}
 			content.Role = "model"
-			b.appendContent(content)
+			b.contents = appendContent(b.contents, content)
 		case llm.RoleTool:
 			b.errors = append(b.errors, fmt.Errorf("tool role is not supported for Gemini"))
 		default:
@@ -261,9 +253,9 @@ func (b RequestBuilder) WithMessages(messages ...llm.Message) providers.RequestB
 }
 
 // convertMessageToContent 将内部 Message 转换为 genai.Content
-func (b RequestBuilder) convertMessageToContent(msg llm.Message) *genai.Content {
+func convertMessageToContent(msg llm.Message) (*genai.Content, error) {
 	if len(msg.Content) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	var parts []*genai.Part
@@ -285,26 +277,29 @@ func (b RequestBuilder) convertMessageToContent(msg llm.Message) *genai.Content 
 			// 思考内容作为 text 传回（可能需要 thought 标记，但 genai SDK 会自动处理）
 			parts = append(parts, &genai.Part{Text: part.Reasoning.Content})
 		default:
-			b.errors = append(b.errors, fmt.Errorf("unsupported message content part"))
+			return nil, fmt.Errorf("unsupported message content part")
 		}
 	}
 
 	if len(parts) == 0 {
-		return nil
+		return nil, nil
 	}
 
-	return &genai.Content{Parts: parts}
+	return &genai.Content{Parts: parts}, nil
 }
 
 // appendContent 添加 Content 到列表，处理连续同角色合并
-func (b RequestBuilder) appendContent(content *genai.Content) {
-	if len(b.contents) > 0 && b.contents[len(b.contents)-1].Role == content.Role {
+func appendContent(contents []*genai.Content, content *genai.Content) []*genai.Content {
+	if len(contents) > 0 && contents[len(contents)-1].Role == content.Role {
 		// 同角色合并
-		b.contents[len(b.contents)-1].Parts = append(
-			b.contents[len(b.contents)-1].Parts, content.Parts...)
+		contents[len(contents)-1].Parts = append(
+			contents[len(contents)-1].Parts,
+			content.Parts...,
+		)
 	} else {
-		b.contents = append(b.contents, content)
+		contents = append(contents, content)
 	}
+	return contents
 }
 
 // BuildBody 构建请求体内容
