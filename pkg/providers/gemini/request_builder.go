@@ -25,6 +25,7 @@ const (
 type geminiRequest struct {
 	Contents          []*genai.Content       `json:"contents,omitempty"`
 	SystemInstruction *genai.Content         `json:"systemInstruction,omitempty"`
+	Tools             []*genai.Tool          `json:"tools,omitempty"`
 	SafetySettings    []*genai.SafetySetting `json:"safetySettings,omitempty"`
 	GenerationConfig  *generationConfig      `json:"generationConfig,omitempty"`
 }
@@ -71,8 +72,12 @@ type RequestBuilder struct {
 	// 请求体各部分
 	contents          []*genai.Content
 	systemInstruction *genai.Content
+	tools             []*genai.Tool
 	genConfig         *generationConfig
 	safetySettings    []*genai.SafetySetting
+
+	// 工具调用 ID 到工具名的映射（用于工具结果消息回传时关联名称）
+	toolCallNames map[string]string
 
 	stream bool
 
@@ -130,8 +135,18 @@ func (b RequestBuilder) WithModel(model string) providers.RequestBuilder {
 }
 
 // WithTools 带上可用工具
-func (b RequestBuilder) WithTools(_ []llm.ToolDesc) providers.RequestBuilder {
-	// TODO: ...
+func (b RequestBuilder) WithTools(tools []llm.ToolDesc) providers.RequestBuilder {
+	for _, tool := range tools {
+		b.tools = append(b.tools, &genai.Tool{
+			FunctionDeclarations: []*genai.FunctionDeclaration{
+				{
+					Name:                 tool.Name,
+					Description:          tool.Description,
+					ParametersJsonSchema: tool.InputSchema,
+				},
+			},
+		})
+	}
 	return b
 }
 
@@ -243,13 +258,57 @@ func (b RequestBuilder) WithMessages(messages ...llm.Message) providers.RequestB
 			}
 			content.Role = "model"
 			b.contents = appendContent(b.contents, content)
+
+			// 记录工具调用 ID 到工具名的映射，供工具结果消息回传时关联名称
+			if b.toolCallNames == nil {
+				b.toolCallNames = make(map[string]string)
+			}
+			for _, part := range msg.Content {
+				if part.IsToolCall() {
+					b.toolCallNames[part.ToolCall.ID] = part.ToolCall.Name
+				}
+			}
 		case llm.RoleTool:
-			b.errors = append(b.errors, fmt.Errorf("tool role is not supported for Gemini"))
+			// 工具调用结果以 functionResponse 形式回传，必须放在 user 消息中
+			content, err := toolResultToContent(msg, b.toolCallNames[msg.ToolCallID])
+			if err != nil {
+				b.errors = append(b.errors, err)
+				continue
+			}
+			content.Role = "user"
+			b.contents = appendContent(b.contents, content)
 		default:
 			b.errors = append(b.errors, fmt.Errorf("unsupported role %q", msg.Role))
 		}
 	}
 	return b
+}
+
+// toolResultToContent 将工具结果消息转换为带 functionResponse 的 user 消息
+func toolResultToContent(msg llm.Message, toolName string) (*genai.Content, error) {
+	if toolName == "" {
+		return nil, fmt.Errorf("tool name for tool call %q not found (missing assistant message with tool calls)", msg.ToolCallID)
+	}
+
+	text := joinTextContent(msg.Content)
+
+	// 工具结果约定为 JSON 对象；非对象内容（纯文本、数组等）以 "output" 字段包装
+	var response map[string]any
+	if err := json.Unmarshal([]byte(text), &response); err != nil {
+		response = map[string]any{"output": text}
+	}
+
+	return &genai.Content{
+		Parts: []*genai.Part{
+			{
+				FunctionResponse: &genai.FunctionResponse{
+					ID:       msg.ToolCallID,
+					Name:     toolName,
+					Response: response,
+				},
+			},
+		},
+	}, nil
 }
 
 // convertMessageToContent 将内部 Message 转换为 genai.Content
@@ -262,7 +321,11 @@ func convertMessageToContent(msg llm.Message) (*genai.Content, error) {
 	for _, part := range msg.Content {
 		switch {
 		case part.IsText():
-			parts = append(parts, &genai.Part{Text: part.Text.Content})
+			// Gemini API 不接受空文本 part，跳过空文本
+			// （工具调用合并后可能残留空的文本块）
+			if part.Text.Content != "" {
+				parts = append(parts, &genai.Part{Text: part.Text.Content})
+			}
 		case part.IsBlob():
 			parts = append(parts, &genai.Part{
 				InlineData: &genai.Blob{
@@ -276,6 +339,24 @@ func convertMessageToContent(msg llm.Message) (*genai.Content, error) {
 		case part.IsReasoning():
 			// 思考内容作为 text 传回（可能需要 thought 标记，但 genai SDK 会自动处理）
 			parts = append(parts, &genai.Part{Text: part.Reasoning.Content})
+		case part.IsToolCall():
+			// 工具调用转换为 functionCall part
+			var args map[string]any
+			if part.ToolCall.Arguments != "" {
+				if err := json.Unmarshal([]byte(part.ToolCall.Arguments), &args); err != nil {
+					return nil, fmt.Errorf(
+						"invalid tool call %q arguments: %w",
+						part.ToolCall.Name, err,
+					)
+				}
+			}
+			parts = append(parts, &genai.Part{
+				FunctionCall: &genai.FunctionCall{
+					ID:   part.ToolCall.ID,
+					Name: part.ToolCall.Name,
+					Args: args,
+				},
+			})
 		default:
 			return nil, fmt.Errorf("unsupported message content part")
 		}
@@ -286,6 +367,17 @@ func convertMessageToContent(msg llm.Message) (*genai.Content, error) {
 	}
 
 	return &genai.Content{Parts: parts}, nil
+}
+
+// joinTextContent 将消息内容中的文本部分拼接为单个字符串
+func joinTextContent(parts []llm.MessageContentPart) string {
+	var texts []string
+	for _, part := range parts {
+		if part.IsText() {
+			texts = append(texts, part.Text.Content)
+		}
+	}
+	return strings.Join(texts, "")
 }
 
 // appendContent 添加 Content 到列表，处理连续同角色合并
@@ -311,6 +403,7 @@ func (b RequestBuilder) BuildBody() (any, error) {
 	return geminiRequest{
 		Contents:          b.contents,
 		SystemInstruction: b.systemInstruction,
+		Tools:             b.tools,
 		GenerationConfig:  b.genConfig,
 		SafetySettings:    b.safetySettings,
 	}, nil

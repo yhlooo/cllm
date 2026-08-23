@@ -1,6 +1,8 @@
 package anthropic
 
 import (
+	"encoding/json"
+
 	"github.com/anthropics/anthropic-sdk-go"
 
 	"github.com/yhlooo/cllm/pkg/llm"
@@ -33,6 +35,15 @@ func (msg *MessageStreamEvent) MessageContent() []llm.MessageContentPart {
 	var parts []llm.MessageContentPart
 
 	switch msg.Event.Type {
+	case "content_block_start":
+		// 工具调用块开始时输出工具调用（ID 与名称）
+		if msg.Event.ContentBlock.Type == "tool_use" {
+			parts = append(parts, llm.ToolCallPart(
+				msg.Event.ContentBlock.ID,
+				msg.Event.ContentBlock.Name,
+				toolUseInputFromAny(msg.Event.ContentBlock.Input),
+			))
+		}
 	case "content_block_delta":
 		switch msg.Event.Delta.Type {
 		case "text_delta":
@@ -42,6 +53,11 @@ func (msg *MessageStreamEvent) MessageContent() []llm.MessageContentPart {
 		case "thinking_delta":
 			if msg.Event.Delta.Thinking != "" {
 				parts = append(parts, llm.ReasoningPart(msg.Event.Delta.Thinking))
+			}
+		case "input_json_delta":
+			// 工具调用参数以 JSON 分片形式增量输出，与前面的工具调用合并
+			if msg.Event.Delta.PartialJSON != "" {
+				parts = append(parts, llm.ToolCallPart("", "", msg.Event.Delta.PartialJSON))
 			}
 		}
 	}
@@ -62,7 +78,46 @@ func messageContentFromBlocks(blocks []anthropic.ContentBlockUnion) []llm.Messag
 			if block.Thinking != "" {
 				parts = append(parts, llm.ReasoningPart(block.Thinking))
 			}
+		case "tool_use":
+			parts = append(parts, llm.ToolCallPart(
+				block.ID,
+				block.Name,
+				toolUseInput(block.Input),
+			))
 		}
 	}
 	return parts
+}
+
+// toolUseInput 将 tool_use 块的输入 JSON 归一化为工具调用参数
+//
+// 流式模式下启用细粒度工具流式输出时，content_block_start 事件的输入为 "{}"，
+// 实际参数通过后续 input_json_delta 事件增量输出，此时返回空字符串以等待合并。
+func toolUseInput(input json.RawMessage) string {
+	content := string(input)
+	if content == "{}" || content == "" || content == "null" {
+		return ""
+	}
+	return content
+}
+
+// toolUseInputFromAny 将 content_block_start 事件中的任意类型输入归一化为工具调用参数
+func toolUseInputFromAny(input any) string {
+	switch typed := input.(type) {
+	case json.RawMessage:
+		return toolUseInput(typed)
+	case string:
+		if typed == "{}" || typed == "" || typed == "null" {
+			return ""
+		}
+		return typed
+	case nil:
+		return ""
+	default:
+		raw, err := json.Marshal(typed)
+		if err != nil {
+			return ""
+		}
+		return toolUseInput(raw)
+	}
 }

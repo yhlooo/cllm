@@ -13,6 +13,7 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/packages/param"
+	"github.com/anthropics/anthropic-sdk-go/shared/constant"
 
 	"github.com/yhlooo/cllm/pkg/llm"
 	"github.com/yhlooo/cllm/pkg/providers"
@@ -36,6 +37,7 @@ type RequestBuilder struct {
 
 	systemBlocks     []anthropic.TextBlockParam
 	messages         []anthropic.MessageParam
+	tools            []anthropic.ToolUnionParam
 	model            anthropic.Model
 	maxTokens        int64
 	temperature      param.Opt[float64]
@@ -99,9 +101,67 @@ func (b RequestBuilder) WithModel(model string) providers.RequestBuilder {
 }
 
 // WithTools 带上可用工具
-func (b RequestBuilder) WithTools(_ []llm.ToolDesc) providers.RequestBuilder {
-	// TODO: ...
+func (b RequestBuilder) WithTools(tools []llm.ToolDesc) providers.RequestBuilder {
+	for _, tool := range tools {
+		inputSchema, err := newAnthropicToolInputSchema(tool.InputSchema)
+		if err != nil {
+			b.errors = append(b.errors, fmt.Errorf(
+				"convert tool %q input schema error: %w",
+				tool.Name, err,
+			))
+			continue
+		}
+
+		toolParam := anthropic.ToolParam{
+			Name:        tool.Name,
+			InputSchema: inputSchema,
+		}
+		if tool.Description != "" {
+			toolParam.Description = param.NewOpt(tool.Description)
+		}
+
+		b.tools = append(b.tools, anthropic.ToolUnionParam{
+			OfTool: &toolParam,
+		})
+	}
 	return b
+}
+
+// newAnthropicToolInputSchema 将 JSON Schema 转换为 Anthropic 工具输入 Schema
+func newAnthropicToolInputSchema(schema map[string]any) (anthropic.ToolInputSchemaParam, error) {
+	ret := anthropic.ToolInputSchemaParam{
+		ExtraFields: map[string]any{},
+	}
+	for key, value := range schema {
+		switch key {
+		case "properties":
+			ret.Properties = value
+		case "required":
+			required, ok := value.([]any)
+			if !ok {
+				return anthropic.ToolInputSchemaParam{},
+					fmt.Errorf("field %q must be an array", key)
+			}
+			for _, item := range required {
+				name, ok := item.(string)
+				if !ok {
+					return anthropic.ToolInputSchemaParam{},
+						fmt.Errorf("field %q items must be string", key)
+				}
+				ret.Required = append(ret.Required, name)
+			}
+		case "type":
+			typ, ok := value.(string)
+			if !ok {
+				return anthropic.ToolInputSchemaParam{},
+					fmt.Errorf("field %q must be a string", key)
+			}
+			ret.Type = constant.Object(typ)
+		default:
+			ret.ExtraFields[key] = value
+		}
+	}
+	return ret, nil
 }
 
 // WithStream 带上指定流式模式开关
@@ -185,7 +245,13 @@ func (b RequestBuilder) WithMessages(messages ...llm.Message) providers.RequestB
 			}
 			b.messages = append(b.messages, m)
 		case llm.RoleTool:
-			b.errors = append(b.errors, fmt.Errorf("tool role is not supported for Anthropic"))
+			// 工具调用结果以 tool_result 块形式回传，必须放在 user 消息中
+			block := anthropic.NewToolResultBlock(
+				msg.ToolCallID,
+				joinTextContent(msg.Content),
+				false,
+			)
+			b.messages = append(b.messages, anthropic.NewUserMessage(block))
 		default:
 			b.errors = append(b.errors, fmt.Errorf("unsupported role %q", msg.Role))
 		}
@@ -237,11 +303,26 @@ func newAnthropicAssistantMessage(msg llm.Message) (anthropic.MessageParam, erro
 	for _, part := range msg.Content {
 		switch {
 		case part.IsText():
-			blocks = append(blocks, anthropic.NewTextBlock(part.Text.Content))
+			// Anthropic API 不接受空文本块，跳过空文本
+			// （工具调用合并后可能残留空的文本块）
+			if part.Text.Content != "" {
+				blocks = append(blocks, anthropic.NewTextBlock(part.Text.Content))
+			}
 		case part.IsRefusal():
 			blocks = append(blocks, anthropic.NewTextBlock(part.Refusal.Content))
 		case part.IsReasoning():
 			// 推理内容暂时跳过，内部 MessageContentPart 不存储 thinking signature
+		case part.IsToolCall():
+			// 工具调用参数为空时按空对象处理（tool_use 块的 input 字段为必填）
+			input := json.RawMessage(part.ToolCall.Arguments)
+			if len(input) == 0 || string(input) == "null" {
+				input = json.RawMessage("{}")
+			}
+			blocks = append(blocks, anthropic.NewToolUseBlock(
+				part.ToolCall.ID,
+				input,
+				part.ToolCall.Name,
+			))
 		default:
 			return anthropic.MessageParam{},
 				fmt.Errorf("unsupported assistant message content part")
@@ -249,6 +330,17 @@ func newAnthropicAssistantMessage(msg llm.Message) (anthropic.MessageParam, erro
 	}
 
 	return anthropic.NewAssistantMessage(blocks...), nil
+}
+
+// joinTextContent 将消息内容中的文本部分拼接为单个字符串
+func joinTextContent(parts []llm.MessageContentPart) string {
+	var texts []string
+	for _, part := range parts {
+		if part.IsText() {
+			texts = append(texts, part.Text.Content)
+		}
+	}
+	return strings.Join(texts, "")
 }
 
 // BuildBody 构建请求体内容
@@ -262,6 +354,9 @@ func (b RequestBuilder) BuildBody() (any, error) {
 		Messages:  b.messages,
 		MaxTokens: b.maxTokens,
 	}
+
+	// 工具
+	params.Tools = b.tools
 
 	// 系统消息
 	if len(b.systemBlocks) > 0 {
