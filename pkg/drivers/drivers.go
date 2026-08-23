@@ -156,14 +156,13 @@ type CallLLMInput struct {
 
 // ReAct 推理 -> 行动 -> 推理 -> .. 循环
 func (d *DefaultDriver) ReAct(ctx context.Context, in CallLLMInput, opts CallLLMOptions) error {
-	var messages []llm.Message
-
 	// 加载历史消息
 	history, err := d.SessionStore.Load()
 	if err != nil {
 		return fmt.Errorf("load session history error: %w", err)
 	}
-	messages = append(messages, history...)
+
+	var messages []llm.Message
 
 	// 添加系统消息
 	if in.SystemPrompt != "" {
@@ -194,13 +193,17 @@ func (d *DefaultDriver) ReAct(ctx context.Context, in CallLLMInput, opts CallLLM
 	turn := 0
 	for {
 		turn++
-		outMsg, err := d.CallLLM(ctx, messages, opts)
+		outMsg, err := d.CallLLM(ctx, history, messages, opts)
 		if err != nil {
 			return fmt.Errorf("call llm turn %d error: %w", turn, err)
 		}
 		if outMsg == nil || len(d.tools) == 0 {
 			break
 		}
+
+		history = append(history, messages...)
+		history = append(history, *outMsg)
+		messages = nil
 
 		// 获取工具调用请求
 		var toolCalls []*llm.MessageContentToolCallPart
@@ -217,8 +220,6 @@ func (d *DefaultDriver) ReAct(ctx context.Context, in CallLLMInput, opts CallLLM
 		if d.MaxTurn > 0 && turn >= d.MaxTurn {
 			return fmt.Errorf("max turn exceeded: %d", turn)
 		}
-
-		messages = append(messages, *outMsg)
 
 		// 工具调用
 		for _, call := range toolCalls {
@@ -253,7 +254,7 @@ func (d *DefaultDriver) ReAct(ctx context.Context, in CallLLMInput, opts CallLLM
 // CallLLM 请求 LLM
 func (d *DefaultDriver) CallLLM(
 	ctx context.Context,
-	messages []llm.Message,
+	history, messages []llm.Message,
 	opts CallLLMOptions,
 ) (*llm.Message, error) {
 	// 创建请求构造器
@@ -266,6 +267,7 @@ func (d *DefaultDriver) CallLLM(
 		WithStream(opts.Stream).
 		WithTools(d.tools).
 		WithOptions(opts.Extra).
+		WithMessages(history...).
 		WithMessages(messages...)
 
 	// 添加请求头
