@@ -34,6 +34,9 @@ type RequestBuilder struct {
 	params ChatRequest
 	stream bool
 
+	// 工具调用 ID 到工具名的映射（用于工具结果消息回传时关联名称）
+	toolCallNames map[string]string
+
 	errors []error
 }
 
@@ -172,7 +175,19 @@ func (b RequestBuilder) WithOptions(opts providers.RequestOptions) providers.Req
 // WithMessages 带上消息
 func (b RequestBuilder) WithMessages(messages ...llm.Message) providers.RequestBuilder {
 	for _, msg := range messages {
-		ollamaMsg, err := newOllamaMessage(msg)
+		// 记录工具调用 ID 到工具名的映射，供工具结果消息回传时关联名称
+		if msg.Role == llm.RoleAssistant {
+			if b.toolCallNames == nil {
+				b.toolCallNames = make(map[string]string)
+			}
+			for _, part := range msg.Content {
+				if part.IsToolCall() {
+					b.toolCallNames[part.ToolCall.ID] = part.ToolCall.Name
+				}
+			}
+		}
+
+		ollamaMsg, err := newOllamaMessage(msg, b.toolCallNames)
 		if err != nil {
 			b.errors = append(b.errors, err)
 			continue
@@ -229,7 +244,7 @@ func (b RequestBuilder) Build() (*http.Request, error) {
 }
 
 // newOllamaMessage 将 llm.Message 转换为 ChatMessage
-func newOllamaMessage(msg llm.Message) (ChatMessage, error) {
+func newOllamaMessage(msg llm.Message, toolCallNames map[string]string) (ChatMessage, error) {
 	switch msg.Role {
 	case llm.RoleSystem:
 		return ChatMessage{
@@ -261,19 +276,49 @@ func newOllamaMessage(msg llm.Message) (ChatMessage, error) {
 	case llm.RoleAssistant:
 		var texts []string
 		var thinking []string
+		var toolCalls []ToolCall
 		for _, part := range msg.Content {
-			if part.IsText() {
+			switch {
+			case part.IsText():
 				texts = append(texts, part.Text.Content)
-			} else if part.IsReasoning() {
+			case part.IsReasoning():
 				thinking = append(thinking, part.Reasoning.Content)
-			} else if part.IsRefusal() {
+			case part.IsRefusal():
 				texts = append(texts, part.Refusal.Content)
+			case part.IsToolCall():
+				// 参数约定为 JSON 对象；空参数按空对象处理
+				var args any = map[string]any{}
+				if part.ToolCall.Arguments != "" && part.ToolCall.Arguments != "null" {
+					if err := json.Unmarshal([]byte(part.ToolCall.Arguments), &args); err != nil {
+						return ChatMessage{}, fmt.Errorf(
+							"invalid tool call %q arguments: %w",
+							part.ToolCall.Name, err,
+						)
+					}
+				}
+				toolCalls = append(toolCalls, ToolCall{
+					ID: part.ToolCall.ID,
+					Function: ToolCallFunction{
+						Index:     len(toolCalls),
+						Name:      part.ToolCall.Name,
+						Arguments: args,
+					},
+				})
 			}
 		}
 		return ChatMessage{
-			Role:     "assistant",
-			Content:  strings.Join(texts, ""),
-			Thinking: strings.Join(thinking, ""),
+			Role:      "assistant",
+			Content:   strings.Join(texts, ""),
+			Thinking:  strings.Join(thinking, ""),
+			ToolCalls: toolCalls,
+		}, nil
+
+	case llm.RoleTool:
+		// 工具调用结果回传；tool_name 为可选项，找不到关联名称时省略
+		return ChatMessage{
+			Role:     "tool",
+			Content:  joinTextContent(msg.Content),
+			ToolName: toolCallNames[msg.ToolCallID],
 		}, nil
 
 	default:

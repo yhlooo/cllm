@@ -21,6 +21,7 @@ type ChatMessage struct {
 	Images    []string   `json:"images,omitempty"`     // base64 编码的图片
 	Thinking  string     `json:"thinking,omitempty"`   // think 模式下的思考过程
 	ToolCalls []ToolCall `json:"tool_calls,omitempty"` // 工具调用
+	ToolName  string     `json:"tool_name,omitempty"`  // tool 角色消息对应的工具名
 }
 
 // Tool 是可供模型调用的函数工具定义
@@ -38,11 +39,13 @@ type ToolFunction struct {
 
 // ToolCall 是模型请求的工具调用
 type ToolCall struct {
+	ID       string           `json:"id,omitempty"` // 工具调用 ID（用于关联工具结果消息）
 	Function ToolCallFunction `json:"function"`
 }
 
 // ToolCallFunction 是工具调用的函数信息
 type ToolCallFunction struct {
+	Index     int    `json:"index,omitempty"` // 本次响应内工具调用的序号（流式分片聚合时用于关联）
 	Name      string `json:"name"`
 	Arguments any    `json:"arguments,omitempty"` // JSON 对象
 }

@@ -1,6 +1,8 @@
 package gemini
 
 import (
+	"encoding/json"
+
 	"google.golang.org/genai"
 
 	"github.com/yhlooo/cllm/pkg/llm"
@@ -46,6 +48,19 @@ func messageContentFromResponse(resp genai.GenerateContentResponse, _ bool) []ll
 
 	var parts []llm.MessageContentPart
 	for _, part := range candidate.Content.Parts {
+		if part.FunctionCall != nil {
+			// 工具调用：参数序列化回 JSON 字符串
+			argsRaw, err := json.Marshal(part.FunctionCall.Args)
+			if err != nil || string(argsRaw) == "null" {
+				argsRaw = []byte("{}")
+			}
+			parts = append(parts, llm.ToolCallPart(
+				part.FunctionCall.ID,
+				part.FunctionCall.Name,
+				string(argsRaw),
+			))
+			continue
+		}
 		if part.Thought {
 			if part.Text != "" {
 				parts = append(parts, llm.ReasoningPart(part.Text))
