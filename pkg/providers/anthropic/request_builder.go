@@ -48,6 +48,9 @@ type RequestBuilder struct {
 	anthropicVersion string
 	anthropicBeta    string
 
+	// pendingToolResults 待回传的工具结果块，构建请求时合并为一条 user 消息
+	pendingToolResults []anthropic.ContentBlockParamUnion
+
 	stream bool
 
 	errors []error
@@ -216,6 +219,13 @@ func (b RequestBuilder) WithOptions(opts providers.RequestOptions) providers.Req
 // WithMessages 带上消息
 func (b RequestBuilder) WithMessages(messages ...llm.Message) providers.RequestBuilder {
 	for _, msg := range messages {
+		// 工具结果必须合并为紧跟在含 tool_use 块的 assistant 消息之后的一条 user 消息，
+		// 因此处理任何其它消息前先冲刷累积的工具结果
+		if msg.Role != llm.RoleTool && len(b.pendingToolResults) > 0 {
+			b.messages = append(b.messages, anthropic.NewUserMessage(b.pendingToolResults...))
+			b.pendingToolResults = nil
+		}
+
 		switch msg.Role {
 		case llm.RoleSystem:
 			// 系统消息提取到顶级 system 字段
@@ -245,13 +255,13 @@ func (b RequestBuilder) WithMessages(messages ...llm.Message) providers.RequestB
 			}
 			b.messages = append(b.messages, m)
 		case llm.RoleTool:
-			// 工具调用结果以 tool_result 块形式回传，必须放在 user 消息中
-			block := anthropic.NewToolResultBlock(
+			// 工具调用结果以 tool_result 块形式回传，必须放在 user 消息中；
+			// 多个结果合并到同一条 user 消息（连续 user 消息会被 API 拒绝）
+			b.pendingToolResults = append(b.pendingToolResults, anthropic.NewToolResultBlock(
 				msg.ToolCallID,
 				joinTextContent(msg.Content),
 				false,
-			)
-			b.messages = append(b.messages, anthropic.NewUserMessage(block))
+			))
 		default:
 			b.errors = append(b.errors, fmt.Errorf("unsupported role %q", msg.Role))
 		}
@@ -347,6 +357,12 @@ func joinTextContent(parts []llm.MessageContentPart) string {
 func (b RequestBuilder) BuildBody() (any, error) {
 	if len(b.errors) > 0 {
 		return nil, errors.Join(b.errors...)
+	}
+
+	// 冲刷剩余的工具结果（工具结果可能是请求的最后一条消息）
+	if len(b.pendingToolResults) > 0 {
+		b.messages = append(b.messages, anthropic.NewUserMessage(b.pendingToolResults...))
+		b.pendingToolResults = nil
 	}
 
 	params := anthropic.MessageNewParams{

@@ -1,7 +1,10 @@
 package gemini
 
 import (
+	"encoding/json"
 	"testing"
+
+	"google.golang.org/genai"
 
 	"github.com/yhlooo/cllm/pkg/llm"
 	"github.com/yhlooo/cllm/pkg/providers"
@@ -94,6 +97,89 @@ func TestRequestBuilderAssistantToolCall(t *testing.T) {
 	}
 }
 
+// TestRequestBuilderAssistantToolCallThoughtSignature 测试 functionCall 回传时携带 thoughtSignature
+func TestRequestBuilderAssistantToolCallThoughtSignature(t *testing.T) {
+	// 模拟响应解析后带签名的情况（经 llm.AssistantMessage 合并后签名应保留）
+	resp := genai.GenerateContentResponse{
+		Candidates: []*genai.Candidate{
+			{
+				Content: &genai.Content{
+					Parts: []*genai.Part{
+						{
+							FunctionCall: &genai.FunctionCall{
+								ID:   "call-0",
+								Name: "mcp__example__Echo",
+								Args: map[string]any{"content": "hi"},
+							},
+							ThoughtSignature: []byte("sig-abc"),
+						},
+					},
+				},
+			},
+		},
+	}
+	merged := llm.AssistantMessage(messageContentFromResponse(resp, false)...)
+	if len(merged.Content) != 2 || !merged.Content[1].IsToolCall() {
+		t.Fatalf("expect merged tool call part, got: %+v", merged.Content)
+	}
+	if string(decodeThoughtSignature(merged.Content[1].ToolCall.Meta)) != "sig-abc" {
+		t.Fatalf("expect signature preserved after merge, got: %v", merged.Content[1].ToolCall.Meta)
+	}
+
+	builder := NewRequestBuilder().WithMessages(merged)
+	req := buildGeminiRequest(t, builder)
+	callPart := req.Contents[0].Parts[0]
+	if callPart.FunctionCall == nil {
+		t.Fatalf("expect functionCall part, got: %+v", callPart)
+	}
+	if string(callPart.ThoughtSignature) != "sig-abc" {
+		t.Errorf("expect thoughtSignature echoed back, got: %q", callPart.ThoughtSignature)
+	}
+}
+
+// TestRequestBuilderToolCallMetaJSONRoundtrip 测试 thoughtSignature 经会话 JSON 序列化后仍可恢复
+func TestRequestBuilderToolCallMetaJSONRoundtrip(t *testing.T) {
+	resp := genai.GenerateContentResponse{
+		Candidates: []*genai.Candidate{
+			{
+				Content: &genai.Content{
+					Parts: []*genai.Part{
+						{
+							FunctionCall: &genai.FunctionCall{
+								ID:   "call-0",
+								Name: "mcp__example__Echo",
+								Args: map[string]any{"content": "hi"},
+							},
+							ThoughtSignature: []byte{0x00, 0xff, 0x10}, // 含非 UTF-8 字节
+						},
+					},
+				},
+			},
+		},
+	}
+	merged := llm.AssistantMessage(messageContentFromResponse(resp, false)...)
+
+	// 模拟会话落盘与回放
+	raw, err := json.Marshal(merged)
+	if err != nil {
+		t.Fatalf("marshal error: %v", err)
+	}
+	var restored llm.Message
+	if err := json.Unmarshal(raw, &restored); err != nil {
+		t.Fatalf("unmarshal error: %v", err)
+	}
+
+	builder := NewRequestBuilder().WithMessages(restored)
+	req := buildGeminiRequest(t, builder)
+	callPart := req.Contents[0].Parts[0]
+	if callPart.FunctionCall == nil {
+		t.Fatalf("expect functionCall part, got: %+v", callPart)
+	}
+	if string(callPart.ThoughtSignature) != string([]byte{0x00, 0xff, 0x10}) {
+		t.Errorf("expect signature restored after JSON roundtrip, got: %v", callPart.ThoughtSignature)
+	}
+}
+
 // TestRequestBuilderToolResult 测试工具结果消息转换
 func TestRequestBuilderToolResult(t *testing.T) {
 	builder := NewRequestBuilder().WithMessages(
@@ -148,6 +234,57 @@ func TestRequestBuilderToolResultMissingName(t *testing.T) {
 
 	if _, err := builder.BuildBody(); err == nil {
 		t.Errorf("expect error when tool name not found")
+	}
+}
+
+// TestSanitizeInputSchema 测试清理 Gemini 无法解析的 JSON Schema 构造
+func TestSanitizeInputSchema(t *testing.T) {
+	input := map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"properties": map[string]any{
+			"content": map[string]any{
+				"type":                 "string",
+				"additionalProperties": false,
+			},
+			"nested": map[string]any{
+				"type":                 "object",
+				"additionalProperties": map[string]any{"type": "string"},
+				"properties": map[string]any{
+					"inner": map[string]any{"type": "integer"},
+				},
+			},
+		},
+		"required": []any{"content"},
+	}
+
+	out := sanitizeInputSchema(input)
+
+	// 入参不应被修改
+	if _, ok := input["additionalProperties"]; !ok {
+		t.Errorf("input schema must not be mutated")
+	}
+
+	// 布尔 false 的 additionalProperties 被移除
+	if _, ok := out["additionalProperties"]; ok {
+		t.Errorf("expect additionalProperties:false removed, got: %v", out["additionalProperties"])
+	}
+	// 对象形式的 additionalProperties 保留并递归清理
+	nested, _ := out["properties"].(map[string]any)["nested"].(map[string]any)
+	if nested["additionalProperties"].(map[string]any)["type"] != "string" {
+		t.Errorf("expect object additionalProperties kept, got: %v", nested["additionalProperties"])
+	}
+	// 其余字段保留
+	if out["type"] != "object" {
+		t.Errorf("expect type object, got: %v", out["type"])
+	}
+	required := out["required"].([]any)
+	if len(required) != 1 || required[0] != "content" {
+		t.Errorf("expect required [content], got: %v", required)
+	}
+	content, _ := out["properties"].(map[string]any)["content"].(map[string]any)
+	if _, ok := content["additionalProperties"]; ok {
+		t.Errorf("expect nested additionalProperties:false removed, got: %v", content)
 	}
 }
 

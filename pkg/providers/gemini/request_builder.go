@@ -142,12 +142,53 @@ func (b RequestBuilder) WithTools(tools []llm.ToolDesc) providers.RequestBuilder
 				{
 					Name:                 tool.Name,
 					Description:          tool.Description,
-					ParametersJsonSchema: tool.InputSchema,
+					ParametersJsonSchema: sanitizeInputSchema(tool.InputSchema),
 				},
 			},
 		})
 	}
 	return b
+}
+
+// sanitizeInputSchema 清理 Gemini 无法正确解析的 JSON Schema 构造
+//
+// Gemini 3 系列模型对 parametersJsonSchema 中布尔值的 `additionalProperties: false` 支持不佳，
+// 可能产生 MALFORMED_FUNCTION_CALL 结束原因
+// （参考 https://discuss.ai.google.dev/t/function-call-tool-with-additionalproperties-in-parameters-json-schema-fail-with-malformed-function-call/119910 ），
+// 因此递归移除这类字段。返回深拷贝，不改动入参。
+func sanitizeInputSchema(schema map[string]any) map[string]any {
+	if schema == nil {
+		return nil
+	}
+
+	ret := make(map[string]any, len(schema))
+	for key, value := range schema {
+		switch key {
+		case "additionalProperties":
+			// 布尔 false 直接移除；对象形式的 schema 递归清理
+			if nested, ok := value.(map[string]any); ok {
+				ret[key] = sanitizeInputSchema(nested)
+			}
+		case "properties":
+			props, ok := value.(map[string]any)
+			if !ok {
+				ret[key] = value
+				continue
+			}
+			nested := make(map[string]any, len(props))
+			for name, prop := range props {
+				if propSchema, ok := prop.(map[string]any); ok {
+					nested[name] = sanitizeInputSchema(propSchema)
+				} else {
+					nested[name] = prop
+				}
+			}
+			ret[key] = nested
+		default:
+			ret[key] = value
+		}
+	}
+	return ret
 }
 
 // WithStream 带上指定流式模式开关
@@ -350,13 +391,16 @@ func convertMessageToContent(msg llm.Message) (*genai.Content, error) {
 					)
 				}
 			}
-			parts = append(parts, &genai.Part{
+			callPart := &genai.Part{
 				FunctionCall: &genai.FunctionCall{
 					ID:   part.ToolCall.ID,
 					Name: part.ToolCall.Name,
 					Args: args,
 				},
-			})
+				// Gemini 3 模型要求回传 functionCall 时携带 thoughtSignature
+				ThoughtSignature: decodeThoughtSignature(part.ToolCall.Meta),
+			}
+			parts = append(parts, callPart)
 		default:
 			return nil, fmt.Errorf("unsupported message content part")
 		}
