@@ -81,6 +81,9 @@ func (msg *ChatCompletionChunk) MessageContent() []llm.MessageContentPart {
 	if delta.Content != "" {
 		parts = append(parts, llm.TextPart(delta.Content))
 	}
+	for _, call := range delta.ToolCalls {
+		parts = append(parts, llm.ToolCallPart(call.ID, call.Function.Name, call.Function.Arguments))
+	}
 	if delta.Refusal != "" {
 		parts = append(parts, llm.RefusalPart(delta.Refusal))
 	}
