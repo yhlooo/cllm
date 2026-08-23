@@ -1,6 +1,7 @@
 package gemini
 
 import (
+	"encoding/base64"
 	"encoding/json"
 
 	"google.golang.org/genai"
@@ -8,6 +9,30 @@ import (
 	"github.com/yhlooo/cllm/pkg/llm"
 	"github.com/yhlooo/cllm/pkg/providers"
 )
+
+const (
+	// metaKeyThoughtSignature 工具调用附加信息中 thoughtSignature 的键
+	//
+	// Gemini 3 模型要求回传 functionCall 时携带 thoughtSignature，
+	// 签名是二进制数据，以 base64 编码存储在 Meta 中。
+	metaKeyThoughtSignature = "thoughtSignature"
+)
+
+// decodeThoughtSignature 从工具调用附加信息中解码 thoughtSignature
+func decodeThoughtSignature(meta map[string]string) []byte {
+	if meta == nil {
+		return nil
+	}
+	encoded, ok := meta[metaKeyThoughtSignature]
+	if !ok {
+		return nil
+	}
+	decoded, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil
+	}
+	return decoded
+}
 
 // GenerateContentResponse 对话内容生成响应
 type GenerateContentResponse struct {
@@ -54,11 +79,19 @@ func messageContentFromResponse(resp genai.GenerateContentResponse, _ bool) []ll
 			if err != nil || string(argsRaw) == "null" {
 				argsRaw = []byte("{}")
 			}
-			parts = append(parts, llm.ToolCallPart(
+			callPart := llm.ToolCallPart(
 				part.FunctionCall.ID,
 				part.FunctionCall.Name,
 				string(argsRaw),
-			))
+			)
+			// Gemini 3 模型要求回传 functionCall 时携带 thoughtSignature，
+			// 以 base64 编码存入 Meta 原样保留
+			if len(part.ThoughtSignature) > 0 {
+				callPart.ToolCall.Meta = map[string]string{
+					metaKeyThoughtSignature: base64.StdEncoding.EncodeToString(part.ThoughtSignature),
+				}
+			}
+			parts = append(parts, callPart)
 			continue
 		}
 		if part.Thought {

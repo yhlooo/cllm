@@ -46,6 +46,38 @@ func TestMessageContentFromResponseFunctionCall(t *testing.T) {
 	}
 }
 
+// TestMessageContentFromResponseFunctionCallThoughtSignature 测试 functionCall 的 thoughtSignature 保留
+func TestMessageContentFromResponseFunctionCallThoughtSignature(t *testing.T) {
+	signature := []byte("sig-abc")
+	resp := genai.GenerateContentResponse{
+		Candidates: []*genai.Candidate{
+			{
+				Content: &genai.Content{
+					Parts: []*genai.Part{
+						{
+							FunctionCall: &genai.FunctionCall{
+								ID:   "call_abc",
+								Name: "mcp__example__Echo",
+								Args: map[string]any{"content": "hi"},
+							},
+							ThoughtSignature: signature,
+						},
+					},
+				},
+			},
+		},
+	}
+
+	parts := messageContentFromResponse(resp, false)
+	if len(parts) != 1 || !parts[0].IsToolCall() {
+		t.Fatalf("expect 1 tool call part, got: %+v", parts)
+	}
+	// 签名以 base64 编码存入 Meta
+	if got := decodeThoughtSignature(parts[0].ToolCall.Meta); string(got) != string(signature) {
+		t.Errorf("expect thoughtSignature preserved, got: %q", got)
+	}
+}
+
 // TestAssignFunctionCallIDs 测试缺失 id 的 functionCall 合成
 func TestAssignFunctionCallIDs(t *testing.T) {
 	parts := []*genai.Part{

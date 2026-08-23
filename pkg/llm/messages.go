@@ -80,6 +80,8 @@ type MessageContentToolCallPart struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Arguments string `json:"arguments,omitempty"`
+	// Meta 工具调用的附加信息（provider 特定，键值语义由各 provider 定义）
+	Meta map[string]string `json:"meta,omitempty"`
 }
 
 // NewMessage 创建消息
@@ -117,11 +119,14 @@ func AssistantMessage(content ...MessageContentPart) Message {
 			refusal.WriteString(part.Refusal.Content)
 		case part.IsToolCall():
 			if part.ToolCall.ID != "" {
-				toolCalls = append(toolCalls, ToolCallPart(
+				merged := ToolCallPart(
 					part.ToolCall.ID,
 					part.ToolCall.Name,
 					part.ToolCall.Arguments,
-				))
+				)
+				// 保留 provider 特定的附加信息
+				merged.ToolCall.Meta = part.ToolCall.Meta
+				toolCalls = append(toolCalls, merged)
 			} else if len(toolCalls) > 0 {
 				toolCalls[len(toolCalls)-1].ToolCall.Arguments += part.ToolCall.Arguments
 			}

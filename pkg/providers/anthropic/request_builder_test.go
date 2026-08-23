@@ -162,6 +162,40 @@ func TestRequestBuilderToolResult(t *testing.T) {
 	}
 }
 
+// TestRequestBuilderMultipleToolResults 测试多个工具结果合并到同一条 user 消息
+func TestRequestBuilderMultipleToolResults(t *testing.T) {
+	builder := NewRequestBuilder().WithMessages(
+		llm.AssistantMessage(
+			llm.ToolCallPart("toolu_1", "mcp__example__Echo", `{"content":"hhh"}`),
+			llm.ToolCallPart("toolu_2", "mcp__example__Echo", `{"content":"ggg"}`),
+		),
+		llm.ToolCallResultMessage("toolu_1", `{"content":"hhh"}`),
+		llm.ToolCallResultMessage("toolu_2", `{"content":"ggg"}`),
+	)
+
+	body := buildBodyJSON(t, builder)
+	messages := body["messages"].([]any)
+	if len(messages) != 2 {
+		t.Fatalf("expect 2 messages (tool results merged), got: %d", len(messages))
+	}
+
+	// 两个 tool_result 块必须在同一条 user 消息中
+	result := messages[1].(map[string]any)
+	if result["role"] != "user" {
+		t.Fatalf("expect role user, got: %v", result["role"])
+	}
+	blocks := result["content"].([]any)
+	if len(blocks) != 2 {
+		t.Fatalf("expect 2 tool_result blocks, got: %d", len(blocks))
+	}
+	if blocks[0].(map[string]any)["tool_use_id"] != "toolu_1" {
+		t.Errorf("unexpected first block: %v", blocks[0])
+	}
+	if blocks[1].(map[string]any)["tool_use_id"] != "toolu_2" {
+		t.Errorf("unexpected second block: %v", blocks[1])
+	}
+}
+
 // TestRequestBuilderAssistantSkipEmptyText 测试空文本块被跳过
 func TestRequestBuilderAssistantSkipEmptyText(t *testing.T) {
 	// llm.AssistantMessage 合并后工具调用消息会残留一个空文本块
