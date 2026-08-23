@@ -40,11 +40,19 @@ type GenerateContentResponse struct {
 	genai.GenerateContentResponse
 }
 
-var _ providers.Message = (*GenerateContentResponse)(nil)
+var (
+	_ providers.Message          = (*GenerateContentResponse)(nil)
+	_ providers.RetryableMessage = (*GenerateContentResponse)(nil)
+)
 
 // MessageContent 返回对应的对话消息
 func (msg *GenerateContentResponse) MessageContent() []llm.MessageContentPart {
 	return messageContentFromResponse(msg.GenerateContentResponse, false)
+}
+
+// RetryableReason 判断该消息是否可重试
+func (msg *GenerateContentResponse) RetryableReason() (string, bool) {
+	return retryableReason(msg.GenerateContentResponse)
 }
 
 // GenerateContentChunk 对话内容生成流式输出块
@@ -53,11 +61,35 @@ type GenerateContentChunk struct {
 	genai.GenerateContentResponse
 }
 
-var _ providers.Message = (*GenerateContentChunk)(nil)
+var (
+	_ providers.Message          = (*GenerateContentChunk)(nil)
+	_ providers.RetryableMessage = (*GenerateContentChunk)(nil)
+)
 
 // MessageContent 返回对应的对话消息
 func (msg *GenerateContentChunk) MessageContent() []llm.MessageContentPart {
 	return messageContentFromResponse(msg.GenerateContentResponse, true)
+}
+
+// RetryableReason 判断该消息是否可重试
+func (msg *GenerateContentChunk) RetryableReason() (string, bool) {
+	return retryableReason(msg.GenerateContentResponse)
+}
+
+// retryableReason 判断响应是否因模型侧异常而可重试
+//
+// MALFORMED_FUNCTION_CALL 是 Gemini 模型侧的已知间歇性问题：
+// 模型决定调用函数但未输出有效的函数调用内容（多见于流式 + 思考模式），
+// 重试请求可以显著降低该问题的影响。
+func retryableReason(resp genai.GenerateContentResponse) (string, bool) {
+	if len(resp.Candidates) == 0 {
+		return "", false
+	}
+	reason := resp.Candidates[0].FinishReason
+	if reason == genai.FinishReasonMalformedFunctionCall {
+		return string(reason), true
+	}
+	return "", false
 }
 
 // messageContentFromResponse 从 GenerateContentResponse 提取消息内容

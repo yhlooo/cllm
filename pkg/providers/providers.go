@@ -102,3 +102,34 @@ type Message interface {
 	// Raw 返回原始内容
 	Raw() []byte
 }
+
+// RetryableMessage 可重试的消息
+//
+// 部分供应商会以特殊的结束原因表示响应异常（例如 Gemini 的
+// MALFORMED_FUNCTION_CALL 表示模型侧的函数调用输出异常），
+// 实现该接口的消息可以让上层识别并重试请求。
+type RetryableMessage interface {
+	Message
+	// RetryableReason 返回可重试的原因；ok 为 false 表示不可重试
+	RetryableReason() (reason string, ok bool)
+}
+
+// RetryableError 标记请求可重试的错误
+type RetryableError struct {
+	Reason string
+}
+
+// Error 实现 error 接口
+func (e RetryableError) Error() string {
+	return e.Reason
+}
+
+// RetryableErrorFrom 判断消息是否标记了可重试的原因，若是则返回可重试错误
+func RetryableErrorFrom(msg Message) error {
+	if retryable, ok := msg.(RetryableMessage); ok {
+		if reason, ok := retryable.RetryableReason(); ok {
+			return RetryableError{Reason: reason}
+		}
+	}
+	return nil
+}
