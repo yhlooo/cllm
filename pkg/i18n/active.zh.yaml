@@ -1,18 +1,42 @@
+commands.AnthropicAPIDesc:
+    hash: sha1-7403856bee53dd96c1ec82331d8be7919e35b2a4
+    other: 调用 Anthropic API
+commands.AnthropicCmdShortDesc:
+    hash: sha1-9b4a088620729417670384e957c3994e8996adad
+    other: 发送 Anthropic 创建消息请求（POST /v1/messages）
 commands.CmdLongDesc:
     hash: sha1-72bf0c560502ad1a7651006e83195d70eefa525a
     other: cllm - LLM 的 CLI 客户端
 commands.CmdShortDesc:
     hash: sha1-72bf0c560502ad1a7651006e83195d70eefa525a
     other: cllm - LLM 的 CLI 客户端
+commands.GeminiAPIDesc:
+    hash: sha1-b23daa4ae339528b1c246c067256c521b04e6c22
+    other: 调用 Gemini API
+commands.GeminiDesc:
+    hash: sha1-45f1e4ee292c60dde29aad25908f7ef88de5b767
+    other: 发送 Gemini 生成内容请求（POST /models/{model}:generateContent）
 commands.GlobalOptsOutputFormatDesc:
     hash: sha1-1dda8169fdcb574d6a8ed713f6e0157b17ef3112
     other: 输出格式，以下之一 (human-readable, json, raw)
 commands.GlobalOptsVerboseDesc:
     hash: sha1-3827e95504b04168ced23bfc620cc146cba66160
     other: 显示更多日志
+commands.OllamaAPIDesc:
+    hash: sha1-3bbe4961bbff87500f6076a4c623d5148b93f95d
+    other: 调用 Ollama API
 commands.OllamaCmdShortDesc:
     hash: sha1-997af6f353460a04efa8e0830d2aeaed78e396b8
     other: 发送 Ollama 对话请求（POST /api/chat）
+commands.OpenAIChatsDesc:
+    hash: sha1-cca1ac5823521dc2696b05f3a84384e57743389b
+    other: 发送 OpenAI 聊天补全请求（POST /chat/completions）
+commands.OpenAIDesc:
+    hash: sha1-3ac409d503f7ede337ce3a5e70567e25f803908d
+    other: 调用 OpenAI API
+commands.OpenAIResponsesDesc:
+    hash: sha1-5e3020cffca8b6236fed32149de7feaad7b21704
+    other: 发送 OpenAI Responses 请求（POST /responses）
 commands.VersionDesc:
     hash: sha1-79526ef3b57592a549aa6b35ce7596080ebf5668
     other: 打印版本信息

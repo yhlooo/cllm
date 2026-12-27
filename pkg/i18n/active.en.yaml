@@ -1,6 +1,14 @@
+commands.AnthropicAPIDesc: Call Anthropic APIs
+commands.AnthropicCmdShortDesc: Send Anthropic create message request (POST /v1/messages)
 commands.CmdLongDesc: cllm - CLI Client for LLM
 commands.CmdShortDesc: cllm - CLI Client for LLM
+commands.GeminiAPIDesc: Call Gemini APIs
+commands.GeminiDesc: Send Gemini generate content request (POST /models/{model}:generateContent)
 commands.GlobalOptsOutputFormatDesc: Output format. One of (human-readable, json, raw)
 commands.GlobalOptsVerboseDesc: Show more logs
+commands.OllamaAPIDesc: Call Ollama APIs
 commands.OllamaCmdShortDesc: Send Ollama chat request (POST /api/chat)
+commands.OpenAIChatsDesc: Send an OpenAI Chat Completions request (POST /chat/completions)
+commands.OpenAIDesc: Call OpenAI APIs
+commands.OpenAIResponsesDesc: Send an OpenAI Responses request (POST /responses)
 commands.VersionDesc: Print the version information

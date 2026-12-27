@@ -1,10 +1,4 @@
-# CLAUDE.md
-
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
-## 提案规范
-
-- 所有 OpenSpec artifacts 都必须使用中文编写
+# AGENTS.md
 
 ## 代码质量检查
 
@@ -48,3 +42,7 @@ go test ./...
 3. 这个模块具有什么样的接口？
 
 抛开具体的问题，从更高的视角单独审视上述问题的回答，这些回答是否合理（合理指它们清爽、优雅、易于理解）？如果不合理应该如何修改？重复这些思考直到自己觉得满意。
+
+## 代码风格
+
+- 按逻辑单元每数行适当添加空行和注释
