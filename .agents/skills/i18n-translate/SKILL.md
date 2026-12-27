@@ -1,10 +1,10 @@
 ---
 name: i18n-translate
 description: 提取项目中需要翻译的 i18n 消息结构体，并更新翻译文件
-allowed-tools: Bash(goi18n *)
 ---
 
 ## 步骤
+
 1. 执行命令 `goi18n extract -format yaml -outdir pkg/i18n` 提取项目中需要翻译的消息结构体
 2. 执行命令 `goi18n merge -format yaml -outdir pkg/i18n pkg/i18n/active.*.yaml pkg/i18n/translate.*.yaml` 将新增需要翻译的内容合入到 `pkg/i18n/translate.{lang}.yaml` 文件中
 3. 将 `pkg/i18n/translate.{lang}.yaml` 中的每个消息从英文翻译为指定目标语言
