@@ -10,7 +10,7 @@ import (
 )
 
 var (
-	listenAddr = ":8000"
+	listenAddr = "localhost:8001"
 	mode       = "stdio"
 )
 
