@@ -126,21 +126,9 @@ func NewCommand(name string) *cobra.Command {
 
 	cmd.AddCommand(
 		newOpenAICommand(),
-		newCallLLMCommand(
-			"gemini",
-			&gemini.Provider{},
-			"Send Gemini generate content request (POST /models/{model}:generateContent)",
-		),
-		newCallLLMCommand(
-			"ollama",
-			&ollama.Provider{},
-			"Send Ollama chat request (POST /api/chat)",
-		),
-		newCallLLMCommand(
-			"anthropic",
-			&anthropic.Provider{},
-			"Send Anthropic create message request (POST /v1/messages)",
-		),
+		newGeminiCommand(),
+		newOllamaCommand(),
+		newAnthropicCommand(),
 		newVersionCommand(),
 	)
 
@@ -169,6 +157,56 @@ func newOpenAICommand() *cobra.Command {
 			i18n.T(MsgOpenAIResponsesDesc),
 		),
 	)
+
+	return cmd
+}
+
+// newGeminiCommand 注册 Gemini 内容生成接口
+func newGeminiCommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "gemini",
+		Short: i18n.T(MsgGeminiAPIDesc),
+	}
+
+	generate := newCallLLMCommand(
+		"generate",
+		&gemini.Provider{},
+		i18n.T(MsgGeminiDesc),
+	)
+	generate.Aliases = []string{"generate-content"}
+	cmd.AddCommand(generate)
+
+	return cmd
+}
+
+// newOllamaCommand 注册 Ollama 对话接口
+func newOllamaCommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "ollama",
+		Short: i18n.T(MsgOllamaAPIDesc),
+	}
+
+	cmd.AddCommand(newCallLLMCommand(
+		"chat",
+		&ollama.Provider{},
+		i18n.T(MsgOllamaCmdShortDesc),
+	))
+
+	return cmd
+}
+
+// newAnthropicCommand 注册 Anthropic 消息接口
+func newAnthropicCommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "anthropic",
+		Short: i18n.T(MsgAnthropicAPIDesc),
+	}
+
+	cmd.AddCommand(newCallLLMCommand(
+		"messages",
+		&anthropic.Provider{},
+		i18n.T(MsgAnthropicCmdShortDesc),
+	))
 
 	return cmd
 }

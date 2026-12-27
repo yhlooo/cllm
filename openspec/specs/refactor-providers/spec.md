@@ -12,7 +12,7 @@ Gemini、Ollama、Anthropic 各自的 `pkg/providers/<name>/` 包 SHALL 完整�
 
 #### Scenario: CLI 命令功能不变
 
-- **WHEN** 用户通过 `cllm gemini`、`cllm ollama`、`cllm anthropic` 子命令发送请求
+- **WHEN** 用户通过 `cllm gemini generate`、`cllm ollama chat`、`cllm anthropic messages` 子命令发送请求
 - **THEN** 命令行为 SHALL 与重构前完全一致，包括：所有 CLI 参数可用且语义不变、输出格式（human-readable / json / raw）不变、会话持久化行为不变、dry-run 输出不变
 
 ### Requirement: 旧代码保留不删除

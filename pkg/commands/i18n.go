@@ -15,6 +15,7 @@ var (
 		ID:    "commands.OpenAIResponsesDesc",
 		Other: "Send an OpenAI Responses request (POST /responses)",
 	}
+
 	MsgGlobalOptsVerboseDesc = &i18n.Message{
 		ID:    "commands.GlobalOptsVerboseDesc",
 		Other: "Show more logs",
@@ -33,13 +34,13 @@ var (
 		Other: `cllm - CLI Client for LLM`,
 	}
 
+	MsgGeminiAPIDesc = &i18n.Message{
+		ID:    "commands.GeminiAPIDesc",
+		Other: "Call Gemini APIs",
+	}
 	MsgGeminiDesc = &i18n.Message{
 		ID:    "commands.GeminiDesc",
 		Other: "Send Gemini generate content request (POST /models/{model}:generateContent)",
-	}
-	MsgGeminiLongDesc = &i18n.Message{
-		ID:    "commands.GeminiLongDesc",
-		Other: `Send Gemini generate content request (POST /models/{model}:generateContent)`,
 	}
 
 	MsgVersionDesc = &i18n.Message{
@@ -47,11 +48,19 @@ var (
 		Other: "Print the version information",
 	}
 
+	MsgOllamaAPIDesc = &i18n.Message{
+		ID:    "commands.OllamaAPIDesc",
+		Other: "Call Ollama APIs",
+	}
 	MsgOllamaCmdShortDesc = &i18n.Message{
 		ID:    "commands.OllamaCmdShortDesc",
 		Other: "Send Ollama chat request (POST /api/chat)",
 	}
 
+	MsgAnthropicAPIDesc = &i18n.Message{
+		ID:    "commands.AnthropicAPIDesc",
+		Other: "Call Anthropic APIs",
+	}
 	MsgAnthropicCmdShortDesc = &i18n.Message{
 		ID:    "commands.AnthropicCmdShortDesc",
 		Other: "Send Anthropic create message request (POST /v1/messages)",
