@@ -1,4 +1,4 @@
-package openai
+package chatcompletions
 
 import (
 	"github.com/spf13/pflag"

@@ -2,7 +2,6 @@ package commands
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/mattn/go-shellwords"
@@ -63,11 +62,11 @@ func (opts *CallLLMOptions) AddFlags(fs *pflag.FlagSet) {
 }
 
 // newCallLLMCommand 创建指定供应商调用 LLM 的子命令
-func newCallLLMCommand(p providers.Provider, desc string) *cobra.Command {
+func newCallLLMCommand(name string, p providers.Provider, desc string) *cobra.Command {
 	opts := NewCallLLMOptions(p)
 
 	cmd := &cobra.Command{
-		Use:   fmt.Sprintf("%s [PROMPT...]", strings.ToLower(p.Name())),
+		Use:   name + " [PROMPT...]",
 		Short: desc,
 		Long: desc + `
 
@@ -107,8 +106,8 @@ func newCallLLMCommand(p providers.Provider, desc string) *cobra.Command {
 			driver := drivers.DefaultDriver{
 				Provider:     p,
 				SessionStore: sessionStore,
-				Output:       os.Stdout,
-				DebugOutput:  os.Stderr,
+				Output:       cmd.OutOrStdout(),
+				DebugOutput:  cmd.ErrOrStderr(),
 				Verbose:      globalOpts.Verbose,
 			}
 			defer func() { _ = driver.CloseMCPConnections() }()

@@ -66,6 +66,8 @@ func (part MessageContentPart) IsToolCall() bool {
 // MessageContentTextPart 消息内容文本块
 type MessageContentTextPart struct {
 	Content string `json:"content"`
+	// Meta 保存供应商恢复推理上下文所需的数据。
+	Meta map[string]string `json:"meta,omitempty"`
 }
 
 // MessageContentBlobPart 消息内容二进制块
@@ -108,9 +110,13 @@ func AssistantMessage(content ...MessageContentPart) Message {
 	reasoning := &strings.Builder{}
 	c := &strings.Builder{}
 	var toolCalls []MessageContentPart
+	var reasoningItems []MessageContentPart
 	refusal := &strings.Builder{}
 	for _, part := range content {
 		switch {
+		case part.IsReasoning() && len(part.Reasoning.Meta) > 0:
+			// 带元数据的推理项需要保留各自的标识和边界。
+			reasoningItems = append(reasoningItems, part)
 		case part.IsReasoning():
 			reasoning.WriteString(part.Reasoning.Content)
 		case part.IsText():
@@ -133,7 +139,7 @@ func AssistantMessage(content ...MessageContentPart) Message {
 		}
 	}
 
-	var mergedContent []MessageContentPart
+	mergedContent := reasoningItems
 	if reasoning.Len() > 0 {
 		mergedContent = append(mergedContent, ReasoningPart(reasoning.String()))
 	}

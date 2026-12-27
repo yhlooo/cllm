@@ -20,7 +20,8 @@ import (
 	"github.com/yhlooo/cllm/pkg/providers/anthropic"
 	"github.com/yhlooo/cllm/pkg/providers/gemini"
 	"github.com/yhlooo/cllm/pkg/providers/ollama"
-	"github.com/yhlooo/cllm/pkg/providers/openai"
+	"github.com/yhlooo/cllm/pkg/providers/openai/chatcompletions"
+	"github.com/yhlooo/cllm/pkg/providers/openai/responses"
 	"github.com/yhlooo/cllm/pkg/version"
 )
 
@@ -124,23 +125,49 @@ func NewCommand(name string) *cobra.Command {
 	opts.AddPFlags(cmd.Flags())
 
 	cmd.AddCommand(
+		newOpenAICommand(),
 		newCallLLMCommand(
-			&openai.Provider{},
-			"Send OpenAI create chat completion request (POST /chat/completions)",
-		),
-		newCallLLMCommand(
+			"gemini",
 			&gemini.Provider{},
 			"Send Gemini generate content request (POST /models/{model}:generateContent)",
 		),
 		newCallLLMCommand(
+			"ollama",
 			&ollama.Provider{},
 			"Send Ollama chat request (POST /api/chat)",
 		),
 		newCallLLMCommand(
+			"anthropic",
 			&anthropic.Provider{},
 			"Send Anthropic create message request (POST /v1/messages)",
 		),
 		newVersionCommand(),
+	)
+
+	return cmd
+}
+
+// newOpenAICommand 注册 OpenAI 的两个独立接口。
+func newOpenAICommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "openai",
+		Short: i18n.T(MsgOpenAIDesc),
+	}
+
+	chats := newCallLLMCommand(
+		"chats",
+		&chatcompletions.Provider{},
+		i18n.T(MsgOpenAIChatsDesc),
+	)
+	chats.Aliases = []string{"chat", "chat-completions"}
+
+	cmd.AddCommand(
+		chats,
+		newCallLLMCommand(
+			"responses",
+			&responses.Provider{},
+			i18n.T(MsgOpenAIResponsesDesc),
+		),
 	)
 
 	return cmd

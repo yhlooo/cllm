@@ -34,10 +34,10 @@
 
 ## Usage
 
-### Request OpenAI-compatible API
+### Request OpenAI Chat Completions
 
 ```shell
-cllm openai \
+cllm openai chats \
   -b "<base-url>" \
   -k "<api-key>" \
   -m "<model-name>" \
@@ -47,8 +47,8 @@ cllm openai \
 For example, with [DeepSeek](https://api-docs.deepseek.com/):
 
 ```shell
-cllm openai \
-  -b "https://api.deepseek.com/ " \
+cllm openai chats \
+  -b "https://api.deepseek.com/" \
   -k "sk-..." \
   -m "deepseek-v4-pro" \
   "hello"
@@ -58,12 +58,12 @@ Use `@path/to/file` in user messages or the `-a/--attachment` flag to reference 
 
 ```shell
 # @path/to/file
-cllm openai \
+cllm openai chats \
   ... \
   "What's in the @example.png ?"
 
 # or -a path/to/file
-cllm openai \
+cllm openai chats \
   ... \
   -a example.png \
   "What's in that image?"
@@ -72,16 +72,25 @@ cllm openai \
 Use `--session-file` to persist session history to a file and resume conversations from it:
 
 ```shell
-cllm openai \
+cllm openai chats \
   ... \
   --session-file history.jsonl \
   "Cllm is a CLI client for LLM."
 
 # This question can be answered based on the previous conversation history
-cllm openai \
+cllm openai chats \
   ... \
   --session-file history.jsonl \
   "What is cllm?"
+```
+
+### Request OpenAI Responses
+
+```shell
+cllm openai responses \
+  -k "<api-key>" \
+  -m "<model-name>" \
+  "<prompt>"
 ```
 
 ### Request Ollama Chat API

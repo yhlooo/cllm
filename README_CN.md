@@ -34,10 +34,10 @@
 
 ## 使用
 
-### 请求 OpenAI 兼容接口
+### 请求 OpenAI Chat Completions 接口
 
 ```shell
-cllm openai \
+cllm openai chats \
   -b "<base-url>" \
   -k "<api-key>" \
   -m "<model-name>" \
@@ -47,8 +47,8 @@ cllm openai \
 比如 [DeepSeek](https://api-docs.deepseek.com/zh-cn/) ：
 
 ```shell
-cllm openai \
-  -b "https://api.deepseek.com/ " \
+cllm openai chats \
+  -b "https://api.deepseek.com/" \
   -k "sk-..." \
   -m "deepseek-v4-pro" \
   "hello"
@@ -58,30 +58,39 @@ cllm openai \
 
 ```shell
 # @path/to/file
-cllm openai \
+cllm openai chats \
   ... \
   "What's in the @example.png ?"
 
 # or -a path/to/file
-cllm openai \
+cllm openai chats \
   ... \
-  -a example.png
+  -a example.png \
   "What's in that image?"
 ```
 
 指定参数 `--session-file` 可将会话历史持久化到指定文件，并从该文件恢复历史对话记录：
 
 ```shell
-cllm openai \
+cllm openai chats \
   ... \
   --session-file history.jsonl \
   "Cllm is a CLI client for LLM."
 
 # 该问题能基于上一轮对话历史回答
-cllm openai \
+cllm openai chats \
   ... \
   --session-file history.jsonl \
   "What is cllm?"
+```
+
+### 请求 OpenAI Responses 接口
+
+```shell
+cllm openai responses \
+  -k "<api-key>" \
+  -m "<model-name>" \
+  "<prompt>"
 ```
 
 ### 请求 Ollama Chat API

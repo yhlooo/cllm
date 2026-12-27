@@ -1,13 +1,10 @@
-package openai
+package chatcompletions
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"strings"
 
@@ -17,6 +14,7 @@ import (
 
 	"github.com/yhlooo/cllm/pkg/llm"
 	"github.com/yhlooo/cllm/pkg/providers"
+	"github.com/yhlooo/cllm/pkg/providers/openai/internal"
 )
 
 const (
@@ -278,29 +276,7 @@ func (b RequestBuilder) Build() (*http.Request, error) {
 		return nil, err
 	}
 
-	paramsRaw, err := json.Marshal(params)
-	if err != nil {
-		return nil, fmt.Errorf("encode params to json error: %w", err)
-	}
-
-	if b.ctx == nil {
-		b.ctx = context.Background()
-	}
-	body := bytes.NewReader(paramsRaw)
-
-	req, err := http.NewRequestWithContext(b.ctx, http.MethodPost, b.url, body)
-	if err != nil {
-		return req, err
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-
-	if b.apiKey != "" {
-		req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", b.apiKey))
-	}
-	maps.Copy(req.Header, b.extraHeader)
-
-	return req, nil
+	return internal.BuildRequest(b.ctx, b.url, b.apiKey, b.extraHeader, params)
 }
 
 func (b RequestBuilder) newOpenAIMessage(msg llm.Message) (openai.ChatCompletionMessageParamUnion, error) {

@@ -3,6 +3,18 @@ package commands
 import "github.com/nicksnyder/go-i18n/v2/i18n"
 
 var (
+	MsgOpenAIDesc = &i18n.Message{
+		ID:    "commands.OpenAIDesc",
+		Other: "Call OpenAI APIs",
+	}
+	MsgOpenAIChatsDesc = &i18n.Message{
+		ID:    "commands.OpenAIChatsDesc",
+		Other: "Send an OpenAI Chat Completions request (POST /chat/completions)",
+	}
+	MsgOpenAIResponsesDesc = &i18n.Message{
+		ID:    "commands.OpenAIResponsesDesc",
+		Other: "Send an OpenAI Responses request (POST /responses)",
+	}
 	MsgGlobalOptsVerboseDesc = &i18n.Message{
 		ID:    "commands.GlobalOptsVerboseDesc",
 		Other: "Show more logs",
