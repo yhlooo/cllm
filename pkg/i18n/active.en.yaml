@@ -1,14 +1,71 @@
+commands.APIKey: TypeSafe API key
+commands.AllowImages: Enable images and box questions
+commands.AllowLong: Enable long context
 commands.AnthropicAPIDesc: Call Anthropic APIs
 commands.AnthropicCmdShortDesc: Send Anthropic create message request (POST /v1/messages)
+commands.Attachment: Attach a PNG or JPEG as placeholder=path, repeatable
+commands.BaseURL: API base URL
+commands.Box: Locate a region in an image (name=instructions)
+commands.Choice: Start a choice question (name=instructions)
 commands.CmdLongDesc: cllm - CLI Client for LLM
 commands.CmdShortDesc: cllm - CLI Client for LLM
+commands.Criteria: Add a choice (name[=description]) or score level in ascending order
+commands.DryRun: Print the request JSON without sending it
+commands.DuplicateCriterion: duplicate criterion %q
+commands.DuplicateImage: duplicate image placeholder %q
+commands.DuplicateQuestion: duplicate question %q
+commands.False: Describe a negative answer to the current --noul
 commands.GeminiAPIDesc: Call Gemini APIs
 commands.GeminiDesc: Send Gemini generate content request (POST /models/{model}:generateContent)
 commands.GlobalOptsOutputFormatDesc: Output format. One of (human-readable, json, raw)
 commands.GlobalOptsVerboseDesc: Show more logs
+commands.Header: 'Additional header (Key: value), repeatable'
+commands.ImageSyntax: --attachment requires placeholder=path
+commands.Model: Model name or alias
+commands.NamedQuestion: --%s requires name=instructions
+commands.NoQuestions: provide at least one question
+commands.NoState: provide STATE or read from stdin
+commands.Noul: Start a yes/no question (name=instructions)
 commands.OllamaAPIDesc: Call Ollama APIs
 commands.OllamaCmdShortDesc: Send Ollama chat request (POST /api/chat)
 commands.OpenAIChatsDesc: Send an OpenAI Chat Completions request (POST /chat/completions)
 commands.OpenAIDesc: Call OpenAI APIs
 commands.OpenAIResponsesDesc: Send an OpenAI Responses request (POST /responses)
+commands.Orphan: --%s must follow a question
+commands.Score: Start a rating question (name=instructions)
+commands.SystemOne: Evaluate named questions with TypeSafe System One (POST /v1/systemone)
+commands.SystemOneExample: '  cllm typesafe systemone -m jev-latest --dry-run ''Duplicate charge'' --noul ''billing=Is this about billing?'''
+commands.SystemOneLong: Ask named questions about STATE or stdin. State, instructions and criteria accept JSON objects, arrays, quoted strings or plain text. Each --true, --false or -c/--criteria applies to the preceding question.
+commands.True: Describe a positive answer to the current --noul
+commands.TypeSafe: Call TypeSafe APIs
+commands.URL: Full request URL, overriding --base-url
 commands.VersionDesc: Print the version information
+commands.WrongCriteria: invalid --%s for this question
+drivers.TypeSafeFormat: unsupported output format %q
+drivers.TypeSafeHeader: 'invalid header (Key: value): %w'
+drivers.TypeSafeResponse: 'cannot decode System One response: %w'
+systemone.AnswerType: expected answer type %q, got %q
+systemone.Asset: expected a named PNG or JPEG image
+systemone.BoxCriteria: box does not accept criteria
+systemone.ChoiceCriteria: choice requires 1 to 255 named options
+systemone.Content: expected a string, object or array
+systemone.ContentType: Content-Type conflicts with request encoding
+systemone.Duplicate: duplicate name %q
+systemone.Format: unsupported output format %q
+systemone.ImageLength: <%d base64 characters>
+systemone.Images: use --allow-images for assets or box questions
+systemone.MissingAnswer: missing answer %q
+systemone.Model: specify a model with -m, the request body or the URL
+systemone.ModelMismatch: model names in the URL and body must match
+systemone.NoulCriteria: noul criteria only accept true and false keys
+systemone.Object: expected a JSON object
+systemone.Part: each image part must contain a PNG or JPEG and match exactly one asset
+systemone.QuestionType: expected noul, choice, score or box
+systemone.Questions: provide at least one question with a nonempty name
+systemone.Required: missing required field %q
+systemone.Response: missing model or answers
+systemone.ScoreCriteria: score requires an array of 1 to 10 levels
+systemone.State: state must be a JSON string, object or array
+systemone.Switch: '%s requires a single true value'
+systemone.URL: expected an HTTP or HTTPS URL
+systemone.UnexpectedAnswer: unexpected answer %q

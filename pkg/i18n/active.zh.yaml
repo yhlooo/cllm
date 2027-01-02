@@ -1,15 +1,54 @@
+commands.APIKey:
+    hash: sha1-0b541756a0cfd8c9eebb30a4d49931cbf736b617
+    other: TypeSafe API 密钥
+commands.AllowImages:
+    hash: sha1-201eeccc7937d80415de1fb95fbe0baf7b467085
+    other: 启用图片和定位题
+commands.AllowLong:
+    hash: sha1-1de62c426a3a225d83092cdca8b77023c50802e1
+    other: 启用长上下文
 commands.AnthropicAPIDesc:
     hash: sha1-7403856bee53dd96c1ec82331d8be7919e35b2a4
     other: 调用 Anthropic API
 commands.AnthropicCmdShortDesc:
     hash: sha1-9b4a088620729417670384e957c3994e8996adad
     other: 发送 Anthropic 创建消息请求（POST /v1/messages）
+commands.Attachment:
+    hash: sha1-4f5ac5229d7db33958355c0a39ebad98ff987c72
+    other: 按 占位符=路径 添加 PNG 或 JPEG 图片，可重复
+commands.BaseURL:
+    hash: sha1-1358fba4f4b87fe132c05c125b5a75695c1fa45e
+    other: API 地址前缀
+commands.Box:
+    hash: sha1-fb7a93b265dc5ecc097a85cfa116aef59eeb083b
+    other: 定位图片区域（题名=指令）
+commands.Choice:
+    hash: sha1-5f20156963ec0d228ba86286da5fc5d972d622eb
+    other: 开始一道选择题（题名=指令）
 commands.CmdLongDesc:
     hash: sha1-72bf0c560502ad1a7651006e83195d70eefa525a
     other: cllm - LLM 的 CLI 客户端
 commands.CmdShortDesc:
     hash: sha1-72bf0c560502ad1a7651006e83195d70eefa525a
     other: cllm - LLM 的 CLI 客户端
+commands.Criteria:
+    hash: sha1-460b79b198af5b7bba60d9ae04486ef3d96f0560
+    other: 添加选项（名称[=说明]）或按分数从低到高添加评分档位
+commands.DryRun:
+    hash: sha1-7ef8ba4c4a4bf147f40bd474afd26f5c0ece8370
+    other: 仅打印请求 JSON
+commands.DuplicateCriterion:
+    hash: sha1-630fd6159c2bbfae8357e68ee4a4b455f923e8f4
+    other: 标准 %q 重复
+commands.DuplicateImage:
+    hash: sha1-399e6add4ef3be10ea086158fdb39f50d2985bcf
+    other: 图片占位符 %q 重复
+commands.DuplicateQuestion:
+    hash: sha1-6d1d971defe91f08b70d931baf8c54b757bbeca2
+    other: 题名 %q 重复
+commands.False:
+    hash: sha1-16b19f872660297ad3909a5553da71f18184a3ab
+    other: 说明当前判断题的否定标准
 commands.GeminiAPIDesc:
     hash: sha1-b23daa4ae339528b1c246c067256c521b04e6c22
     other: 调用 Gemini API
@@ -22,6 +61,27 @@ commands.GlobalOptsOutputFormatDesc:
 commands.GlobalOptsVerboseDesc:
     hash: sha1-3827e95504b04168ced23bfc620cc146cba66160
     other: 显示更多日志
+commands.Header:
+    hash: sha1-39444b57eec9ff323e626524e6c95be6e9340a34
+    other: '额外请求头（Key: value），可重复'
+commands.ImageSyntax:
+    hash: sha1-c5fa6816cf5225a60e3bca6c47538d6e884f8a65
+    other: --attachment 需要用 占位符=路径 的形式
+commands.Model:
+    hash: sha1-14d2e2825fd83de81179afe6727b8b73a611699e
+    other: 模型名或别名
+commands.NamedQuestion:
+    hash: sha1-f13349fc46f27d8cf8415d033ab9cf453fe8f52b
+    other: --%s 需要用 题名=指令 的形式
+commands.NoQuestions:
+    hash: sha1-7bb217079c35016cb84369cab3f45c211227ab5e
+    other: 请至少指定一道题
+commands.NoState:
+    hash: sha1-c2d833f399fca424605fc7ecbaebc7281401f324
+    other: 请指定 STATE 或通过标准输入提供内容
+commands.Noul:
+    hash: sha1-1738be7c602d3c1efc94eccf81181d35c7f3d5b8
+    other: 开始一道判断题（题名=指令）
 commands.OllamaAPIDesc:
     hash: sha1-3bbe4961bbff87500f6076a4c623d5148b93f95d
     other: 调用 Ollama API
@@ -37,6 +97,117 @@ commands.OpenAIDesc:
 commands.OpenAIResponsesDesc:
     hash: sha1-5e3020cffca8b6236fed32149de7feaad7b21704
     other: 发送 OpenAI Responses 请求（POST /responses）
+commands.Orphan:
+    hash: sha1-7e03e157ce86cf55ecbf281a3486685593844fd2
+    other: --%s 必须放在题目之后
+commands.Score:
+    hash: sha1-1155a31968569f9bbf1d1342182d6e9349d3712c
+    other: 开始一道评分题（题名=指令）
+commands.SystemOne:
+    hash: sha1-e21674c0f7a4c2c134264295c9b2aa8693e50718
+    other: 使用 TypeSafe System One 评估具名问题（POST /v1/systemone）
+commands.SystemOneExample:
+    hash: sha1-fce160df85c8aca753693f6c2ff2a8d8328699eb
+    other: '  cllm typesafe systemone -m jev-latest --dry-run ''被重复扣款了'' --noul ''billing=涉及账单吗？'''
+commands.SystemOneLong:
+    hash: sha1-08d9ec4d8804fcadd3f51470cbe7891548be156f
+    other: 对 STATE 或标准输入的内容提出具名问题。内容、指令和标准均支持 JSON 对象、数组、带双引号的 JSON 字符串或普通文本。每个 --true、--false 或 -c/--criteria 都属于前一道题。
+commands.True:
+    hash: sha1-4b185458ae7eb0d23df7378ce9e7c9b2de983628
+    other: 说明当前判断题的肯定标准
+commands.TypeSafe:
+    hash: sha1-b8627fc5f49a98e2b6a8d18af26f44bf22eb5c34
+    other: 调用 TypeSafe API
+commands.URL:
+    hash: sha1-6e1bf17e8dc4fa672bf361e3f0c6266c43f2c28a
+    other: 完整请求地址，优先于 --base-url
 commands.VersionDesc:
     hash: sha1-79526ef3b57592a549aa6b35ce7596080ebf5668
     other: 打印版本信息
+commands.WrongCriteria:
+    hash: sha1-a2c461f49ff1c940cc8447b39c697a67851b35b4
+    other: 当前题目的 --%s 无效
+drivers.TypeSafeFormat:
+    hash: sha1-5b22e50173cb4c6b32f75ecb91efbc3ea16df065
+    other: 不支持输出格式 %q
+drivers.TypeSafeHeader:
+    hash: sha1-760e7c466166c14e675da162c3d530cbf850bf06
+    other: '请求头格式应为 Key: value，%w'
+drivers.TypeSafeResponse:
+    hash: sha1-0c7ac031d6f7dc96d44dbe377aecb12740dac310
+    other: 无法解析 System One 响应：%w
+systemone.AnswerType:
+    hash: sha1-1ea0cd65bb2f80a7c0982b90984e2391ca7cc02c
+    other: 预期答案类型为 %q，实际为 %q
+systemone.Asset:
+    hash: sha1-859a2ecd728829ceea38ebc69098be07251765a2
+    other: 需要具名的 PNG 或 JPEG 图片
+systemone.BoxCriteria:
+    hash: sha1-0d0a0c467db692b60307638d7a079c5876c752e8
+    other: 定位题不接受 criteria
+systemone.ChoiceCriteria:
+    hash: sha1-f5f282e491d1bf0389279aa5a9bf6e8047d819aa
+    other: 选择题需要 1 至 255 个具名选项
+systemone.Content:
+    hash: sha1-d916f8e2a3e38816bbddf5077e48e83d80c587a8
+    other: 需要字符串、对象或数组
+systemone.ContentType:
+    hash: sha1-c4adb617ef859d91010712e40a4ec04edb94ecdc
+    other: Content-Type 与请求编码不一致
+systemone.Duplicate:
+    hash: sha1-f9143da476419108797bfecf78e18a4350a44ddb
+    other: 名称 %q 重复
+systemone.Format:
+    hash: sha1-5b22e50173cb4c6b32f75ecb91efbc3ea16df065
+    other: 不支持输出格式 %q
+systemone.ImageLength:
+    hash: sha1-0ee0e06c2f489a085218af3eb636780cfe032d17
+    other: <%d 个 Base64 字符>
+systemone.Images:
+    hash: sha1-7bdf3cb33e222bc0dee293aa5a4e89154d7607c9
+    other: 使用图片或定位题需要 --allow-images
+systemone.MissingAnswer:
+    hash: sha1-570ca66c011aad38dacf55e25750ea4b42dfbb56
+    other: 缺少答案 %q
+systemone.Model:
+    hash: sha1-133f5a974efdd752e86429861717b9ab785184c5
+    other: 请通过 -m、请求体或 URL 指定模型
+systemone.ModelMismatch:
+    hash: sha1-be25e507d150777ba28e2db0a611d30374681bce
+    other: URL 和请求体中的模型名必须一致
+systemone.NoulCriteria:
+    hash: sha1-eff435157ca8e4e492e5bde75cb804b73aa8d289
+    other: 判断题标准的键只能是 true 或 false
+systemone.Object:
+    hash: sha1-a11d4b0f4226faee62ce4c4203466ff7e6bd7242
+    other: 需要 JSON 对象
+systemone.Part:
+    hash: sha1-292590e0024d621660213a3a5eb646e08ce19ec3
+    other: 每个图片分段必须包含 PNG 或 JPEG 图片并且只对应一个资产
+systemone.QuestionType:
+    hash: sha1-d7ef35d80f4c27ca1009ce3feb49e87cdfe61ae9
+    other: 题型应为 noul、choice、score 或 box
+systemone.Questions:
+    hash: sha1-ce90ea3406ebdbfcb1cf6d3a63514cad561897d8
+    other: 请提供至少一道题，题名不能为空
+systemone.Required:
+    hash: sha1-75899fe7c9a1943c8a6c53f5980fec66d1594320
+    other: 缺少必填字段 %q
+systemone.Response:
+    hash: sha1-fef8ea73d233f71fd35675d9e9505f1492399fb3
+    other: 缺少模型或答案
+systemone.ScoreCriteria:
+    hash: sha1-3170edd32df2b71f32634a2f3e6ad59d646974c9
+    other: 评分题的标准必须是含 1 至 10 个档位的数组
+systemone.State:
+    hash: sha1-d814b481082e1093297a333431f04752fdbdd176
+    other: state 必须是 JSON 字符串、对象或数组
+systemone.Switch:
+    hash: sha1-835ac51f48b823e3b19a0000c1a37e4b6dd1c54a
+    other: '%s 只能指定一次且值必须为 true'
+systemone.URL:
+    hash: sha1-1f650f2a5d2ecd5d068904e6bc69a3abc832978e
+    other: 需要 HTTP 或 HTTPS 地址
+systemone.UnexpectedAnswer:
+    hash: sha1-52456de5f18f22a48e1e5487b9c7d952aa35e088
+    other: 出现多余的答案 %q

@@ -129,6 +129,7 @@ func NewCommand(name string) *cobra.Command {
 		newGeminiCommand(),
 		newOllamaCommand(),
 		newAnthropicCommand(),
+		newTypeSafeCommand(),
 		newVersionCommand(),
 	)
 
